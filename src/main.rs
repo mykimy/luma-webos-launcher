@@ -3881,9 +3881,6 @@ fn run() -> Result<(), String> {
                                 && state.video_frame_ready)),
                 );
                 window.gl_swap_window();
-                if renderer.decoding() {
-                    state.dirty = true;
-                }
                 // Auto profile is a moving three-second window of actual display
                 // presentation intervals, not CPU-only submission time or idle waits.
                 // Only animated frames count. Never increase resolution automatically:

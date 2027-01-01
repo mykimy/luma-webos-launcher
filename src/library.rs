@@ -7,7 +7,7 @@ use crate::media::{self, LibraryPage};
 
 use crate::state::Target;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::sync::{Arc, Condvar, Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 pub const COLUMNS: usize = 6;
@@ -314,10 +314,13 @@ pub enum Reply {
     Poster(i64, String),
 }
 
+/// Posters to download, and the signal that the list was replaced.
+type PosterQueue = Arc<(Mutex<Vec<(i64, String)>>, Condvar)>;
+
 struct Service {
     commands: Mutex<mpsc::Sender<Command>>,
     replies: Mutex<mpsc::Receiver<Reply>>,
-    wanted: Arc<Mutex<Vec<(i64, String)>>>,
+    wanted: PosterQueue,
 }
 
 /// The poster folder Home stacks use, and the Library's own one inside it.
@@ -393,22 +396,19 @@ fn service() -> &'static Service {
                 });
             }
         });
-        let wanted: Arc<Mutex<Vec<(i64, String)>>> = Arc::default();
+        let wanted = PosterQueue::default();
         let queue = wanted.clone();
         let (_, own) = folders();
         std::thread::spawn(move || {
             loop {
-                let next = {
-                    let mut list = queue.lock().unwrap();
-                    (!list.is_empty()).then(|| list.remove(0))
-                };
-                match next {
-                    Some((id, url)) => {
-                        if let Some(path) = media::library_poster(&own, id, &url) {
-                            let _ = reply.send(Reply::Poster(id, path));
-                        }
-                    }
-                    None => std::thread::sleep(Duration::from_millis(60)),
+                let (list, filled) = &*queue;
+                // The lock is released before the download starts.
+                let (id, url) = filled
+                    .wait_while(list.lock().unwrap(), |list| list.is_empty())
+                    .unwrap()
+                    .remove(0);
+                if let Some(path) = media::library_poster(&own, id, &url) {
+                    let _ = reply.send(Reply::Poster(id, path));
                 }
             }
         });
@@ -426,7 +426,9 @@ pub fn send(command: Command) {
 
 /// Replace the poster queue: the cards around the screen now.
 pub fn want(list: Vec<(i64, String)>) {
-    *service().wanted.lock().unwrap() = list;
+    let (wanted, filled) = &*service().wanted;
+    *wanted.lock().unwrap() = list;
+    filled.notify_one();
 }
 
 pub fn poll() -> Vec<Reply> {

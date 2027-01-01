@@ -155,6 +155,18 @@ pub fn load(path: &Path) -> Result<Preferences, String> {
     }
 }
 
+/// Diagnostic logs live on the TV's flash: past this size one starts over,
+/// keeping the previous one as `*.prev.log`.
+const LOG_LIMIT: u64 = 256 * 1024;
+
+/// Open a log to add lines to it.
+pub fn append_log(path: &Path) -> std::io::Result<fs::File> {
+    if fs::metadata(path).is_ok_and(|m| m.len() > LOG_LIMIT) {
+        let _ = fs::rename(path, path.with_extension("prev.log"));
+    }
+    fs::OpenOptions::new().create(true).append(true).open(path)
+}
+
 pub fn save(path: &Path, preferences: &Preferences) -> Result<(), String> {
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         fs::create_dir_all(parent).map_err(|e| {
@@ -219,5 +231,28 @@ fn migrate_selection(bytes: &[u8], preferences: &mut Preferences) {
         for video in crate::video_catalog::all().iter().skip(known) {
             preferences.video_excluded.insert(video.id.clone());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn a_full_log_starts_over_and_keeps_the_previous_one() {
+        let folder = std::env::temp_dir().join(format!("luma-log-{}", std::process::id()));
+        fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("luma-demux.log");
+        let previous = folder.join("luma-demux.prev.log");
+        fs::write(&path, "first\n").unwrap();
+        writeln!(append_log(&path).unwrap(), "second").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "first\nsecond\n");
+        assert!(!previous.exists());
+        fs::write(&path, vec![b'x'; LOG_LIMIT as usize + 1]).unwrap();
+        writeln!(append_log(&path).unwrap(), "new").unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "new\n");
+        assert_eq!(fs::metadata(&previous).unwrap().len(), LOG_LIMIT + 1);
+        fs::remove_dir_all(&folder).unwrap();
     }
 }

@@ -32,7 +32,11 @@ typedef struct {
 } LumaNDL;
 static LumaNDL *active=NULL;
 static void record(const char *label,int64_t value) {
-    FILE *f=fopen("/media/developer/com.denisefremov.luma/luma-ndl-events.log","a");
+    const char *path="/media/developer/com.denisefremov.luma/luma-ndl-events.log";
+    struct stat st;
+    if(stat(path,&st)==0 && st.st_size>256*1024)
+        rename(path,"/media/developer/com.denisefremov.luma/luma-ndl-events.prev.log");
+    FILE *f=fopen(path,"a");
     if(f){fprintf(f,"%s %lld\n",label,(long long)value);fclose(f);}
 }
 static void resource_released(const char *reason) {
