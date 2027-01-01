@@ -40,44 +40,127 @@ fn parse(message: &Value) -> Option<Request> {
     }
 }
 
-/// Registers `app_id` and passes each request on to the main loop.
 #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
-pub fn listen(app_id: &'static str, events: sdl2::event::EventSender) {
-    use std::io::Write;
-    let log = |line: &str| {
+pub use tv::listen;
+
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+mod tv {
+    use sdl2::event::EventSender;
+    use std::{
+        ffi::{CStr, CString, c_char, c_int, c_ulong, c_void},
+        io::Write,
+        path::Path,
+        ptr,
+    };
+
+    type Callback = unsafe extern "C" fn(*mut c_void, *mut c_void, *mut Context) -> c_int;
+    type Call = unsafe extern "C" fn(*const c_char, *const c_char, *mut Context) -> c_int;
+    type Text = unsafe extern "C" fn(*mut c_void) -> *const c_char;
+
+    /// `HContext` of webOS's libhelpers, as SDL-webOS declares it.
+    #[repr(C)]
+    struct Context {
+        callback: Callback,
+        userdata: *mut c_void,
+        unknown: *mut c_void,
+        multiple: c_int,
+        public: c_int,
+        token: c_ulong,
+    }
+
+    struct Listener {
+        text: Text,
+        events: EventSender,
+    }
+
+    fn log(line: &str) {
         eprintln!("Luma lifecycle: {line}");
-        if let Ok(mut file) = crate::storage::append_log(std::path::Path::new(
+        if let Ok(mut file) = crate::storage::append_log(Path::new(
             "/media/developer/com.denisefremov.luma/luma-lifecycle.log",
         )) {
             let _ = writeln!(file, "{line}");
         }
-    };
-    std::thread::spawn(move || {
-        let registered = crate::luna::Bus::open().and_then(|mut bus| {
-            bus.subscribe(
-                "luna://com.webos.applicationManager/registerApp",
-                &serde_json::json!({ "id": app_id }),
-            )?;
-            Ok(bus)
-        });
-        let mut bus = match registered {
-            Ok(bus) => bus,
-            Err(error) => return log(&error),
-        };
-        loop {
-            for message in bus.wait() {
-                match message["errorText"].as_str() {
-                    Some(error) => log(&format!("refused: {error}")),
-                    None => log(message["event"].as_str().unwrap_or("unknown message")),
-                }
-                if let Some(request) = parse(&message)
-                    && events.push_custom_event(request).is_err()
-                {
-                    return;
-                }
+    }
+
+    /// Runs on libhelpers' own thread, once for each message from webOS.
+    unsafe extern "C" fn receive(
+        _: *mut c_void,
+        message: *mut c_void,
+        context: *mut Context,
+    ) -> c_int {
+        // SAFETY: `listen` leaks the context and its listener, and libhelpers
+        // passes that context back with a live message.
+        let (listener, text) = unsafe {
+            let listener = &*(*context).userdata.cast::<Listener>();
+            let text = (listener.text)(message);
+            if text.is_null() {
+                return 1;
             }
+            (listener, CStr::from_ptr(text))
+        };
+        let Ok(message) = serde_json::from_slice::<serde_json::Value>(text.to_bytes()) else {
+            return 1;
+        };
+        match message["errorText"].as_str() {
+            Some(error) => log(&format!("refused: {error}")),
+            None => log(message["event"].as_str().unwrap_or("unknown message")),
         }
-    });
+        if let Some(request) = super::parse(&message) {
+            let _ = listener.events.push_custom_event(request);
+        }
+        1
+    }
+
+    /// Registers `app_id` and passes each request on to the main loop. Call
+    /// after SDL's init: webOS knows a native app by the name of its bus
+    /// connection, and only libhelpers, which SDL set up, holds that name.
+    pub fn listen(app_id: &str, events: EventSender) {
+        if let Err(error) = register(app_id, events) {
+            log(&format!("not registered: {error}"));
+        }
+    }
+
+    fn register(app_id: &str, events: EventSender) -> Result<(), String> {
+        let payload = CString::new(serde_json::json!({ "id": app_id }).to_string())
+            .map_err(|error| error.to_string())?;
+        // SAFETY: the library stays loaded for good, and both symbols have the
+        // signatures of libhelpers' public header. The context and the listener
+        // are leaked, since messages arrive until the process ends.
+        let result = unsafe {
+            let library = libc::dlopen(c"libhelpers.so.2".as_ptr(), libc::RTLD_NOW);
+            if library.is_null() {
+                return Err("libhelpers is missing".into());
+            }
+            let call = libc::dlsym(library, c"HLunaServiceCall".as_ptr());
+            let text = libc::dlsym(library, c"HLunaServiceMessage".as_ptr());
+            if call.is_null() || text.is_null() {
+                return Err("libhelpers has no HLunaServiceCall".into());
+            }
+            let call = std::mem::transmute::<*mut c_void, Call>(call);
+            let listener = Box::new(Listener {
+                text: std::mem::transmute::<*mut c_void, Text>(text),
+                events,
+            });
+            let context = Box::new(Context {
+                callback: receive,
+                userdata: Box::into_raw(listener).cast(),
+                unknown: ptr::null_mut(),
+                multiple: 1,
+                public: 1,
+                token: 0,
+            });
+            call(
+                c"luna://com.webos.applicationManager/registerApp".as_ptr(),
+                payload.as_ptr(),
+                Box::into_raw(context),
+            )
+        };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(format!("HLunaServiceCall returned {result}"))
+        }
+    }
 }
 
 #[cfg(test)]
