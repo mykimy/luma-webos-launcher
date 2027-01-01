@@ -33,14 +33,22 @@ static int write_header(uint32_t length,uint64_t pts,uint64_t presentation,bool 
 // Access units of a looped clip, as written: headers hold first-pass times.
 #define LOOP_MAX (32u*1024*1024)
 typedef struct {unsigned char *bytes;size_t used,capacity;bool usable;} LoopCache;
+// The clip then plays once, like any other; nothing half-written is kept.
+static bool drop_cache(LoopCache *cache,const char *reason){
+    fprintf(stderr,"Not looping: %s\n",reason);
+    free(cache->bytes);
+    *cache=(LoopCache){.usable=false};
+    return false;
+}
 static bool cache_bytes(LoopCache *cache,const void *ptr,size_t count){
     if(!cache->usable)return false;
-    if(cache->used+count>LOOP_MAX){cache->usable=false;return false;}
+    if(cache->used+count>LOOP_MAX)
+        return drop_cache(cache,"clip is larger than the loop limit");
     if(cache->used+count>cache->capacity){
         size_t wanted=cache->capacity?cache->capacity*2:1024*1024;
         while(wanted<cache->used+count)wanted*=2;
         unsigned char *grown=realloc(cache->bytes,wanted);
-        if(!grown){cache->usable=false;return false;}
+        if(!grown)return drop_cache(cache,"out of memory");
         cache->bytes=grown;cache->capacity=wanted;
     }
     memcpy(cache->bytes+cache->used,ptr,count);cache->used+=count;
@@ -180,13 +188,13 @@ int main(int argc,char **argv){
         }
         gst_sample_unref(sample);
     }
+    if(started)fflush(stdout);
     gst_element_set_state(pipe,GST_STATE_NULL);
     if(complete && cache.usable && cache.used){
         fprintf(stderr,"Looping %lu bytes from memory\n",(unsigned long)cache.used);
         replay(&cache,decode_clock,separate_pts);
     }
     free(cache.bytes);
-    if(started)fflush(stdout);
     gst_object_unref(bus);gst_object_unref(src);gst_object_unref(sink);gst_object_unref(pipe);
     return started?0:5;
 }

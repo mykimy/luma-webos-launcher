@@ -244,7 +244,7 @@ pub struct Preferences {
     pub hidden: Vec<String>,
     pub background: String,
     pub video_index: usize,
-    /// Bitset for Apple, Amazon, Aerial Community, RobinFrcd.
+    /// Bitset for Apple, Amazon, Aerial Community, RobinFrcd, Clean Your TV.
     pub video_sources_mask: u8,
     pub video_excluded: BTreeSet<String>,
     /// Catalog size at the last save, to spot clips added by an update.

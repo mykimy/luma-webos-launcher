@@ -117,18 +117,13 @@ pub fn duration_seconds(index: usize) -> Option<f64> {
         .flatten()
 }
 /// A looped clip never ends by itself: once it has had its turn, the rotation
-/// moves on, unless it is the only clip selected.
+/// moves on to `next`, unless it is the only clip selected. Without a listed
+/// turn it yields at once rather than never.
 #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
-pub fn loop_turn_over(
-    index: usize,
-    played_seconds: f64,
-    excluded: &BTreeSet<String>,
-    shuffle: bool,
-    seed: u64,
-) -> bool {
+pub fn loop_turn_over(index: usize, played_seconds: f64, next: Option<usize>) -> bool {
     all().get(index).is_some_and(|v| v.looped)
-        && duration_seconds(index).is_some_and(|turn| played_seconds >= turn)
-        && next_index(index, excluded, shuffle, seed).is_some_and(|next| next != index)
+        && duration_seconds(index).is_none_or(|turn| played_seconds >= turn)
+        && next.is_some_and(|next| next != index)
 }
 fn shuffled(mut items: Vec<usize>, seed: u64, last: Option<usize>) -> Vec<usize> {
     let mut rng = seed.wrapping_add(0x9e3779b97f4a7c15);
@@ -198,6 +193,12 @@ impl NextChoiceCache {
     #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
     pub fn key(&self) -> Option<NextChoiceKey> {
         self.key
+    }
+
+    /// Next clip as of the last `resolve`.
+    #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+    pub fn latest(&self) -> Option<usize> {
+        self.value.flatten().map(|(next, _)| next)
     }
 
     pub fn resolve<F>(&mut self, key: NextChoiceKey, compute: F) -> Option<(usize, u64)>
@@ -348,15 +349,21 @@ mod tests {
     }
     #[test]
     fn looped_clip_yields_after_its_turn_unless_it_is_alone() {
-        let all_clips = BTreeSet::new();
         assert!(all()[289].looped);
-        assert!(!loop_turn_over(289, 119., &all_clips, false, 0));
-        assert!(loop_turn_over(289, 120., &all_clips, false, 0));
+        assert!(!loop_turn_over(289, 119., Some(0)));
+        assert!(loop_turn_over(289, 120., Some(0)));
         // Ordinary clips end with their own stream.
-        assert!(!loop_turn_over(0, 9_999., &all_clips, false, 0));
+        assert!(!loop_turn_over(0, 9_999., Some(1)));
         let alone = all()[..289].iter().map(|v| v.id.clone()).collect();
         for shuffle in [false, true] {
-            assert!(!loop_turn_over(289, 9_999., &alone, shuffle, 7));
+            let next = next_index(289, &alone, shuffle, 7);
+            assert!(!loop_turn_over(289, 9_999., next));
+        }
+    }
+    #[test]
+    fn every_looped_clip_has_a_turn() {
+        for (index, clip) in all().iter().enumerate().filter(|(_, v)| v.looped) {
+            assert!(duration_seconds(index).is_some(), "{}", clip.name);
         }
     }
     #[test]
