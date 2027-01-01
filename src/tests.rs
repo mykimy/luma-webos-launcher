@@ -1148,6 +1148,36 @@ fn remote_can_select_and_restore_every_language() {
 }
 
 #[test]
+fn language_subpage_glass_holds_every_language_row() {
+    let mut state = ready();
+    // Set before navigating: an eased panel height would hide the overflow.
+    state.preferences.reduced_motion = true;
+    state.open(2);
+    state.focus = Target::Setting(4);
+    state.direction(Direction::Right, &controls(&state));
+    assert_eq!(state.subpage, Some(crate::state::Subpage::Language));
+    state.scroll = 0.;
+    let layout = scene(&state);
+    let last = layout
+        .controls
+        .iter()
+        .find(|c| c.target == Target::Choice(crate::i18n::Language::ALL.len() - 1))
+        .unwrap();
+    let glass_bottom = layout
+        .draw
+        .iter()
+        .filter_map(crate::view::tvos_settings_view::backdrop_rect)
+        .map(|r| r.y + r.h)
+        .fold(f32::MAX, f32::min);
+    assert!(
+        last.rect.y + last.rect.h + 32. <= glass_bottom + 0.01,
+        "the last language keeps the 32px inner padding: row ends at {}, glass at {}",
+        last.rect.y + last.rect.h,
+        glass_bottom
+    );
+}
+
+#[test]
 fn unsupported_language_preferences_recover_without_losing_other_choices() {
     let preferences: Preferences = serde_json::from_value(
         json!({"language":"unknown","favorites":["netflix"],"show_home_names":true}),

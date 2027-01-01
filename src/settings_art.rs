@@ -14,6 +14,10 @@ use std::{
 
 pub(super) const STAGE_W: f32 = 636.;
 pub(super) const STAGE_H: f32 = 548.;
+/// Seconds each language holds the General card.
+const SLOT: f64 = 2.;
+/// Chip spacing on that card: six 72px chips centred in its 480px width.
+const CHIP_PITCH: f32 = 64.;
 
 thread_local! {
     static NOW: Cell<Option<OffsetDateTime>> = const { Cell::new(None) };
@@ -358,48 +362,52 @@ fn general(p: &mut Pen, state: &State, t: f64) {
         c(0xffffff, 0.68),
     );
     // Greetings in every Luma language, two seconds each, rising in and out.
-    let words = ["Hello", "Hallo", "¡Hola!", "Olá", "你好"];
+    let words = ["Hello", "Hallo", "¡Hola!", "Olá", "Bonjour", "你好"];
     let greet = p.style(56., 700, true);
+    // Timed in seconds rather than fractions of the cycle, which the word count sets.
+    let cycle = SLOT * words.len() as f64;
     for (i, word) in words.iter().enumerate() {
-        let q = phase(t - 2. * i as f64, 10.);
-        let (alpha, dy) = if q < 0.04 {
-            let u = smooth(q / 0.04);
+        let q = phase(t - SLOT * i as f64, cycle) * cycle as f32;
+        let (alpha, dy) = if q < 0.4 {
+            let u = smooth(q / 0.4);
             (u, 16. * (1. - u))
-        } else if q < 0.17 {
+        } else if q < 1.7 {
             (1., 0.)
-        } else if q < 0.21 {
-            let u = smooth((q - 0.17) / 0.04);
+        } else if q < 2.1 {
+            let u = smooth((q - 1.7) / 0.4);
             (1. - u, -16. * u)
         } else {
             (0., 0.)
         };
         p.label_centered(word, 78., 480., 272. + dy, greet, c(0xffffff, 0.96 * alpha));
     }
-    // The language chip highlight follows the greeting.
-    let q = phase(t, 10.);
+    // The language chip highlight follows the greeting, in the same seconds.
+    let q = phase(t, cycle) * cycle as f32;
     let hx = keys(
         q,
         &[
             (0., 0.),
-            (0.17, 0.),
-            (0.21, 80.),
-            (0.37, 80.),
-            (0.41, 160.),
-            (0.57, 160.),
-            (0.61, 240.),
-            (0.77, 240.),
-            (0.81, 320.),
-            (0.97, 320.),
-            (1., 0.),
+            (1.7, 0.),
+            (2.1, CHIP_PITCH),
+            (3.7, CHIP_PITCH),
+            (4.1, 2. * CHIP_PITCH),
+            (5.7, 2. * CHIP_PITCH),
+            (6.1, 3. * CHIP_PITCH),
+            (7.7, 3. * CHIP_PITCH),
+            (8.1, 4. * CHIP_PITCH),
+            (9.7, 4. * CHIP_PITCH),
+            (10.1, 5. * CHIP_PITCH),
+            (11.7, 5. * CHIP_PITCH),
+            (cycle as f32, 0.),
         ],
         snappy,
     );
     p.fill(Rect::new(122. + hx, 340., 72., 48.), 24., c(0xffffff, 0.2));
     let chip = p.style(20., 700, false);
-    for (i, code) in ["EN", "DE", "ES", "PT", "中文"].iter().enumerate() {
+    for (i, code) in ["EN", "DE", "ES", "PT", "FR", "中文"].iter().enumerate() {
         p.label_centered(
             code,
-            122. + 80. * i as f32,
+            122. + CHIP_PITCH * i as f32,
             72.,
             364.,
             chip,
