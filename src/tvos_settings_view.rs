@@ -230,11 +230,12 @@ pub(super) fn cell(
     );
     if let Some(desc) = desc {
         let baseline = r.y + if r.h > 90. { 61. } else { 47. };
+        let language = state.preferences.language;
         if state.section == crate::state::INPUTS_SECTION
-            && desc.ends_with("Connected")
-            && !desc.contains("No device connected")
+            && desc.ends_with(language.t("connected"))
+            && !desc.contains(language.t("noDevice"))
         {
-            let prefix = desc.strip_suffix("Connected").unwrap_or(desc);
+            let prefix = desc.strip_suffix(language.t("connected")).unwrap_or(desc);
             let style = text(25., 500, 0.);
             let prefix = trunc(assets, prefix, style, r.w - 145.);
             out.text(
@@ -246,7 +247,7 @@ pub(super) fn cell(
             );
             let start = r.x + S32 + assets.width(&prefix, style);
             out.text(
-                "Connected",
+                language.t("connected"),
                 Rect::new(start, baseline, 170., 34.),
                 style,
                 c(0x30d158, 1.),
@@ -494,25 +495,26 @@ fn root(out: &mut Scene, state: &State, assets: &Assets) {
         Target::Sidebar(n) => n.min(7),
         _ => state.section.min(7),
     };
+    let language = state.preferences.language;
     let names = [
-        "General",
-        "Wallpaper",
-        "Widgets",
-        "Inputs",
-        "Smart Home",
-        "System",
-        "Appearance",
-        "Stacks",
+        language.t("interface"),
+        language.t("sectionWallpaper"),
+        language.t("sectionWidgets"),
+        language.t("inputsHeading"),
+        language.t("sectionSmartHome"),
+        language.t("system"),
+        language.t("sectionAppearance"),
+        language.t("sectionStacks"),
     ];
     let hints = [
-        "Language, clock and motion",
-        "Video wallpaper collection",
-        "Weather, crypto, HDMI and Smart Home on Home",
-        "Connected HDMI devices",
-        "Home Assistant devices",
-        "Device and launcher controls",
-        "Accent color and highlights",
-        "Rows of media on Home",
+        language.t("hintGeneral"),
+        language.t("hintWallpaper"),
+        language.t("hintWidgets"),
+        language.t("hintInputs"),
+        language.t("hintSmartHome"),
+        language.t("hintSystem"),
+        language.t("hintAppearance"),
+        language.t("hintStacks"),
     ];
     let widgets = &state.preferences.widgets;
     let shown = widgets
@@ -523,16 +525,16 @@ fn root(out: &mut Scene, state: &State, assets: &Assets) {
         .filter(|k| super::widgets_view::available(state, *k))
         .count();
     let on_home = match shown {
-        0 => "Off".to_owned(),
-        n => format!("{n} on Home"),
+        0 => language.t("stateOff").to_owned(),
+        n => language.format("widgetsOnHome", &[("n", &n.to_string())]),
     };
     let values = [
         None,
-        Some(if state.preferences.background == "video" {
-            "Video"
+        Some(language.t(if state.preferences.background == "video" {
+            "wallpaperVideo"
         } else {
-            "Photo"
-        }),
+            "wallpaperPhoto"
+        })),
         Some(on_home.as_str()),
         None,
         None,
@@ -576,51 +578,65 @@ fn root(out: &mut Scene, state: &State, assets: &Assets) {
     }
 }
 fn wallpaper(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     let h = 732.;
     panels(out, h);
     let selected = crate::video_catalog::selected(&state.preferences.video_excluded);
     let items = [
         (
             Target::WallpaperMenu(0),
-            "Type",
-            if state.preferences.background == "video" {
-                "Video".to_owned()
-            } else {
-                "Photo".to_owned()
-            },
+            language.t("wallpaperType"),
+            language
+                .t(if state.preferences.background == "video" {
+                    "wallpaperVideo"
+                } else {
+                    "wallpaperPhoto"
+                })
+                .to_owned(),
             true,
         ),
         (
             Target::WallpaperMenu(2),
-            "Videos",
-            format!(
-                "{} of {}",
-                selected.len(),
-                crate::video_catalog::all().len()
+            language.t("wallpaperVideos"),
+            language.format(
+                "countOfTotal",
+                &[
+                    ("count", &selected.len().to_string()),
+                    ("total", &crate::video_catalog::all().len().to_string()),
+                ],
             ),
             true,
         ),
         (
             Target::VideoShuffle,
-            "Shuffle",
-            if state.preferences.video_shuffle {
-                "On".to_owned()
-            } else {
-                "Off".to_owned()
-            },
+            language.t("shuffle"),
+            language
+                .t(if state.preferences.video_shuffle {
+                    "stateOn"
+                } else {
+                    "stateOff"
+                })
+                .to_owned(),
             false,
         ),
         (
             Target::VideoName,
-            "Show video name",
-            if state.preferences.show_video_name {
-                "On".to_owned()
-            } else {
-                "Off".to_owned()
-            },
+            language.t("showVideoName"),
+            language
+                .t(if state.preferences.show_video_name {
+                    "stateOn"
+                } else {
+                    "stateOff"
+                })
+                .to_owned(),
             false,
         ),
-        (Target::VideoNext, "Play Next Clip", String::new(), true),
+        (
+            Target::VideoNext,
+            language.t("playNextClip"),
+            String::new(),
+            true,
+        ),
     ];
     for (i, (target, name, value, arrow)) in items.into_iter().enumerate() {
         cell(
@@ -646,14 +662,14 @@ fn wallpaper(out: &mut Scene, state: &State, assets: &Assets) {
         c(0xffffff, 0.07),
     );
     out.text(
-        "Choose whole sources, single categories or individual clips.",
+        language.t("chooseClips"),
         Rect::new(RIGHT + S48, help_y + S16, WIDTH - S48 - S48, 40.),
         text(25., 500, 0.),
         c(0xffffff, 0.74),
         false,
     );
     out.text(
-        "Only selected clips play.",
+        language.t("onlySelectedClips"),
         Rect::new(RIGHT + S48, help_y + S64, WIDTH - S48 - S48, 40.),
         text(25., 500, 0.),
         c(0xffffff, 0.74),
@@ -865,6 +881,7 @@ fn videos(out: &mut Scene, state: &State, assets: &Assets) {
 }
 
 fn font_gallery(out: &mut Scene, state: &State, assets: &Assets, heading: bool) {
+    let language = state.preferences.language;
     use crate::typography::{HeadingFont, TextFont};
     panels(out, MAX_HEIGHT);
     let first = out.draw.len();
@@ -874,9 +891,9 @@ fn font_gallery(out: &mut Scene, state: &State, assets: &Assets, heading: bool) 
     let x = LEFT + S32;
     let (big, big_style, small, small_style) = if heading {
         (
-            "Good Evening",
+            language.t("fontPreviewHeading"),
             TextStyle::new(61.).weight(800).display(true).leading(1.15),
-            "A beautiful day on your television",
+            language.t("fontPreviewBody"),
             TextStyle::new(27.).weight(500).display(false).leading(1.3),
         )
     } else {
@@ -904,7 +921,7 @@ fn font_gallery(out: &mut Scene, state: &State, assets: &Assets, heading: bool) 
     );
     y += small_h + S48;
     out.text(
-        if heading { "Heading font" } else { "Text font" },
+        language.t(if heading { "headingFont" } else { "textFont" }),
         Rect::new(x, y, w, title_h),
         text(31., 600, 0.),
         WHITE,
@@ -993,6 +1010,7 @@ fn font_gallery(out: &mut Scene, state: &State, assets: &Assets, heading: bool) 
 }
 
 fn ui_resolution_gallery(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     use crate::model::UiResolution;
     panels(out, MAX_HEIGHT);
     let start = out.draw.len();
@@ -1001,8 +1019,11 @@ fn ui_resolution_gallery(out: &mut Scene, state: &State, assets: &Assets) {
         state,
         assets,
         Art::Appearance,
-        "UI resolution",
-        &format!("Now {}", state.preferences.ui_resolution_value()),
+        language.t("uiResolution"),
+        &language.format(
+            "nowValue",
+            &[("value", &state.preferences.ui_resolution_value())],
+        ),
         MAX_HEIGHT,
     );
     out.settings_sidebar_range = start..out.draw.len();
@@ -1032,6 +1053,7 @@ fn ui_resolution_gallery(out: &mut Scene, state: &State, assets: &Assets) {
 }
 
 fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     use crate::model::{ACCENT_GRADIENTS, ACCENT_SOLIDS};
     // The glass panel never exceeds the 1080p safe area; ONLY its content scrolls.
     panels(out, MAX_HEIGHT);
@@ -1052,7 +1074,7 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
     let row_alpha = |row_y: f32| ((row_y - clip_top) / 24.).clamp(0., 1.);
     let color_start = out.draw.len();
     out.text(
-        "COLOR",
+        language.t("colorHeading"),
         Rect::new(x + S8, y, WIDTH - 2. * S32, 40.),
         text(25., 600, 0.03),
         c(0xffffff, 0.55),
@@ -1100,7 +1122,7 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
     let grad_y = y + 58. + 72. + 44.;
     let grad_start = out.draw.len();
     out.text(
-        "GRADIENT",
+        language.t("gradientHeading"),
         Rect::new(x + S8, grad_y, WIDTH - 2. * S32, 40.),
         text(25., 600, 0.03),
         c(0xffffff, 0.55),
@@ -1148,16 +1170,16 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
     // Exactly 44px between swatch row and toggle group title.
     let opt_y = grad_y + 58. + 72. + 44.;
     out.text(
-        "USE ACCENT FOR",
+        language.t("useAccentForHeading"),
         Rect::new(x + S8, opt_y, WIDTH - 2. * S32, 40.),
         text(25., 600, 0.03),
         c(0xffffff, 0.55),
         false,
     );
     for (i, (title, enabled)) in [
-        ("Focus ring", accent.use_focus),
-        ("Navigation", accent.use_nav),
-        ("Headline word", accent.use_headline),
+        (language.t("focusRing"), accent.use_focus),
+        (language.t("accentNavigation"), accent.use_nav),
+        (language.t("headlineWord"), accent.use_headline),
     ]
     .iter()
     .enumerate()
@@ -1170,7 +1192,7 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
             Rect::new(x, opt_y + 44. + i as f32 * 92., WIDTH - 2. * S32, 80.),
             CellContent {
                 name: title,
-                value: Some(if *enabled { "On" } else { "Off" }),
+                value: Some(language.t(if *enabled { "stateOn" } else { "stateOff" })),
                 desc: None,
                 chevron: false,
                 checked: false,
@@ -1182,13 +1204,13 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
     for (i, label, value, target) in [
         (
             0,
-            "Heading font",
+            language.t("headingFont"),
             state.preferences.heading_font.name(),
             Target::HeadingFontOpen,
         ),
         (
             1,
-            "Text font",
+            language.t("textFont"),
             state.preferences.text_font.name(),
             Target::TextFontOpen,
         ),
@@ -1219,11 +1241,16 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
     for (i, label, value, target) in [
         (
             0,
-            "Heading size",
+            language.t("headingSize"),
             heading_size.as_str(),
             Target::HeadingSize,
         ),
-        (1, "Text size", text_size.as_str(), Target::TextSize),
+        (
+            1,
+            language.t("textSize"),
+            text_size.as_str(),
+            Target::TextSize,
+        ),
     ] {
         cell(
             out,
@@ -1261,13 +1288,13 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
     for (i, label, value, target) in [
         (
             0,
-            "Headline size",
+            language.t("headlineSize"),
             title_size.as_str(),
             Target::PhraseTitleSize,
         ),
         (
             1,
-            "Subtitle size",
+            language.t("subtitleSize"),
             subtitle_size.as_str(),
             Target::PhraseSubtitleSize,
         ),
@@ -1300,12 +1327,12 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
         Target::UiSounds,
         Rect::new(x, opt_y + 44. + 10. * 92., WIDTH - 2. * S32, ROW_HEIGHT),
         CellContent {
-            name: "Navigation sounds",
-            value: Some(if state.preferences.ui_sounds {
-                "On"
+            name: language.t("navigationSounds"),
+            value: Some(language.t(if state.preferences.ui_sounds {
+                "stateOn"
             } else {
-                "Off"
-            }),
+                "stateOff"
+            })),
             desc: None,
             chevron: false,
             checked: false,
@@ -1313,8 +1340,8 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
         },
     );
     let screensaver = match state.preferences.screensaver_minutes {
-        0 => "Off".to_owned(),
-        m => format!("After {m} min"),
+        0 => language.t("stateOff").to_owned(),
+        m => language.format("afterMinutes", &[("m", &m.to_string())]),
     };
     cell(
         out,
@@ -1323,7 +1350,7 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
         Target::Screensaver,
         Rect::new(x, opt_y + 44. + 11. * 92., WIDTH - 2. * S32, ROW_HEIGHT),
         CellContent {
-            name: "Screensaver",
+            name: language.t("screensaver"),
             value: Some(&screensaver),
             desc: None,
             chevron: false,
@@ -1339,7 +1366,7 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
         Target::UiResolutionOpen,
         Rect::new(x, opt_y + 44. + 3. * 92., WIDTH - 2. * S32, ROW_HEIGHT),
         CellContent {
-            name: "UI resolution",
+            name: language.t("uiResolution"),
             value: Some(&selected_resolution),
             desc: None,
             chevron: true,
@@ -1378,7 +1405,11 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
     // with that same size (measured == rendered) at 0.7 of the real geometry.
     let k = 0.7;
     let nav_style = TextStyle::new(25.).weight(600).leading(1.2);
-    let labels = ["Home", "Apps", "Settings"];
+    let labels = [
+        language.t("home"),
+        language.t("apps"),
+        language.t("settings"),
+    ];
     let pad = 8. * k;
     let widths: Vec<f32> = labels
         .iter()
@@ -1481,15 +1512,15 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
         false,
     );
     let enabled = [
-        (accent.use_focus, "focus ring"),
-        (accent.use_nav, "navigation"),
-        (accent.use_headline, "headline"),
+        (accent.use_focus, language.t("accentFocusRingLower")),
+        (accent.use_nav, language.t("accentNavigationLower")),
+        (accent.use_headline, language.t("accentHeadlineLower")),
     ]
     .iter()
     .filter_map(|(on, label)| on.then_some(*label))
     .collect::<Vec<_>>();
     let summary = if enabled.is_empty() {
-        "No UI highlights".into()
+        language.t("noUiHighlights").into()
     } else {
         enabled.join(", ")
     };
@@ -1497,9 +1528,9 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
         format!(
             "{} · {}",
             if accent.kind == "gradient" {
-                "Gradient"
+                language.t("accentGradient")
             } else {
-                "Color"
+                language.t("accentColor")
             },
             summary
         ),
@@ -1512,6 +1543,7 @@ fn appearance(out: &mut Scene, state: &State, assets: &Assets) {
 }
 
 fn stacks_list(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     let n = state.preferences.stacks.len();
     panels(out, MAX_HEIGHT);
     let start = out.draw.len();
@@ -1520,8 +1552,8 @@ fn stacks_list(out: &mut Scene, state: &State, assets: &Assets) {
         state,
         assets,
         Art::Stacks,
-        "Stacks",
-        "Rows under Favorites, top to bottom",
+        language.t("sectionStacks"),
+        language.t("stacksPageHint"),
         MAX_HEIGHT,
     );
     out.settings_sidebar_range = start..out.draw.len();
@@ -1536,7 +1568,11 @@ fn stacks_list(out: &mut Scene, state: &State, assets: &Assets) {
             scrolled_cell(state, i),
             CellContent {
                 name: &stack.name,
-                value: Some(if stack.show { &detail } else { "Hidden" }),
+                value: Some(if stack.show {
+                    &detail
+                } else {
+                    language.t("hidden")
+                }),
                 desc: None,
                 chevron: true,
                 checked: false,
@@ -1551,7 +1587,7 @@ fn stacks_list(out: &mut Scene, state: &State, assets: &Assets) {
         Target::StackRow(n),
         scrolled_cell(state, n),
         CellContent {
-            name: "Add Stack",
+            name: language.t("addStack"),
             value: None,
             desc: None,
             chevron: true,
@@ -1563,6 +1599,7 @@ fn stacks_list(out: &mut Scene, state: &State, assets: &Assets) {
 }
 
 fn stack_add(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     panels(out, MAX_HEIGHT);
     let start = out.draw.len();
     art_preview(
@@ -1570,8 +1607,8 @@ fn stack_add(out: &mut Scene, state: &State, assets: &Assets) {
         state,
         assets,
         Art::Stacks,
-        "Add Stack",
-        "Choose where the row comes from",
+        language.t("addStack"),
+        language.t("chooseStackSource"),
         MAX_HEIGHT,
     );
     out.settings_sidebar_range = start..out.draw.len();
@@ -1628,21 +1665,20 @@ fn moonlight_brand_preview(out: &mut Scene, assets: &Assets, name: &str, detail:
     );
 }
 fn moonlight_hosts(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     panels(out, MAX_HEIGHT);
     let start = out.draw.len();
-    moonlight_brand_preview(
-        out,
-        assets,
-        "Moonlight",
-        "Find a Sunshine PC on your network",
-    );
+    moonlight_brand_preview(out, assets, "Moonlight", language.t("findSunshinePc"));
     out.settings_sidebar_range = start..out.draw.len();
     for (i, host) in state.moonlight_hosts.iter().take(7).enumerate() {
-        let detail = if host.online {
-            format!("{} · Online", host.address)
-        } else {
-            format!("{} · Offline", host.address)
-        };
+        let detail = language.format(
+            if host.online {
+                "hostOnline"
+            } else {
+                "hostOffline"
+            },
+            &[("address", &host.address)],
+        );
         cell(
             out,
             state,
@@ -1667,8 +1703,8 @@ fn moonlight_hosts(out: &mut Scene, state: &State, assets: &Assets) {
         Target::MoonlightHost(n),
         list_cell(n),
         CellContent {
-            name: "Enter IP address",
-            value: Some("Manual entry"),
+            name: language.t("enterIpAddress"),
+            value: Some(language.t("manualEntry")),
             desc: None,
             chevron: true,
             checked: false,
@@ -1682,8 +1718,8 @@ fn moonlight_hosts(out: &mut Scene, state: &State, assets: &Assets) {
         Target::MoonlightHost(n + 1),
         list_cell(n + 1),
         CellContent {
-            name: "Search again",
-            value: Some("Scan local network"),
+            name: language.t("searchAgain"),
+            value: Some(language.t("scanLocalNetwork")),
             desc: None,
             chevron: true,
             checked: false,
@@ -1711,6 +1747,7 @@ fn moonlight_hosts(out: &mut Scene, state: &State, assets: &Assets) {
 /// What has to happen before Luma can pair: Luma streams through the Moonlight
 /// app, so that app must be installed, set up and paired with the PC first.
 fn moonlight_steps(out: &mut Scene, state: &State) {
+    let language = state.preferences.language;
     let apps = &state.inventory.apps;
     let missing = !apps.is_empty() && !apps.iter().any(|a| a.id == "com.limelight.webos");
     let steps = [
@@ -1727,7 +1764,7 @@ fn moonlight_steps(out: &mut Scene, state: &State) {
     let w = WIDTH - 2. * S32;
     let mut y = TOP + MAX_HEIGHT - S32 - line * steps.len() as f32 - 40.;
     out.text(
-        "BEFORE YOU PAIR",
+        language.t("beforeYouPair"),
         Rect::new(x, y, w, 32.),
         text(20., 700, 0.06),
         c(0xffffff, 0.6),
@@ -1770,6 +1807,7 @@ fn moonlight_pin_spinner(out: &mut Scene, x: f32, y: f32, state: &State, ink: Co
     }
 }
 fn moonlight_pin(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     panels(out, MAX_HEIGHT);
     let start = out.draw.len();
     let host = state.moonlight_retry_host.as_ref();
@@ -1777,8 +1815,8 @@ fn moonlight_pin(out: &mut Scene, state: &State, assets: &Assets) {
     moonlight_brand_preview(
         out,
         assets,
-        &format!("Pair with {name}"),
-        "Luma pairs separately from the Moonlight app",
+        &language.format("pairWith", &[("name", name)]),
+        language.t("pairsSeparately"),
     );
     out.settings_sidebar_range = start..out.draw.len();
 
@@ -1787,7 +1825,7 @@ fn moonlight_pin(out: &mut Scene, state: &State, assets: &Assets) {
     let block_h = 76. + S16 + 48. + 40. + 192. + S32 + 64. + 40. + 84.;
     let block_y = TOP + (MAX_HEIGHT - block_h) / 2.;
     out.text(
-        "Enter this PIN in Sunshine",
+        language.t("enterPinInSunshine"),
         Rect::new(RIGHT + S32, block_y, WIDTH - 2. * S32, 76.),
         TextStyle::new(52.)
             .display(true)
@@ -1796,8 +1834,10 @@ fn moonlight_pin(out: &mut Scene, state: &State, assets: &Assets) {
         WHITE,
         true,
     );
-    let ip = host.map(|h| h.address.as_str()).unwrap_or("your PC");
-    let instructions = format!("Open https://{ip}:47990  ›  PIN, device name Luma");
+    let ip = host
+        .map(|h| h.address.as_str())
+        .unwrap_or(language.t("yourPc"));
+    let instructions = language.format("openSunshineUrl", &[("ip", ip)]);
     let instruction_y = block_y + 76. + S16;
     out.text(
         trunc(assets, &instructions, text(25., 500, 0.), WIDTH - 2. * S32),
@@ -1838,20 +1878,23 @@ fn moonlight_pin(out: &mut Scene, state: &State, assets: &Assets) {
         let raw = state
             .moonlight_status
             .as_deref()
-            .unwrap_or("Pairing failed");
+            .unwrap_or(language.t("pairingFailed"));
         let reason = raw.split_once(": ").map(|(_, r)| r).unwrap_or(raw);
         (reason.to_owned(), c(0xff6961, 1.))
     } else if paired {
-        (format!("Paired with {name}"), c(0x30d158, 1.))
+        (
+            language.format("pairedWith", &[("name", name)]),
+            c(0x30d158, 1.),
+        )
     } else if state.moonlight_status.as_deref().is_some_and(|v| {
         v.contains("Step 2/")
             || v.contains("Step 3/")
             || v.contains("Step 4/")
             || v.contains("Step 5/")
     }) {
-        ("Connecting…".into(), c(0xffffff, 0.95))
+        (language.t("connecting").into(), c(0xffffff, 0.95))
     } else {
-        ("Waiting for the PIN…".into(), c(0xffffff, 0.85))
+        (language.t("waitingForPin").into(), c(0xffffff, 0.85))
     };
     let status_y = tile_y + tile_h + S32;
     let status_style = text(28., 600, 0.);
@@ -1906,12 +1949,17 @@ fn moonlight_pin(out: &mut Scene, state: &State, assets: &Assets) {
         );
         out.control(target, rect, false);
     };
-    draw_button(out, Target::MoonlightCancelButton, "Cancel", base);
+    draw_button(
+        out,
+        Target::MoonlightCancelButton,
+        language.t("cancel"),
+        base,
+    );
     if state.moonlight_pair_error {
         draw_button(
             out,
             Target::MoonlightRetry,
-            "Try again",
+            language.t("retry"),
             base + button_w + gap,
         );
     }
@@ -1920,6 +1968,7 @@ fn moonlight_pin(out: &mut Scene, state: &State, assets: &Assets) {
 /// Jellyfin sign-in (approved mockup 25.10): a large QR fills the left
 /// column; the right one lists servers, then the Quick Connect code.
 fn jellyfin_link(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     panels(out, MAX_HEIGHT);
     let start = out.draw.len();
     let (title, detail) = &state.jellyfin_qr_caption;
@@ -1929,7 +1978,7 @@ fn jellyfin_link(out: &mut Scene, state: &State, assets: &Assets) {
         &state.jellyfin_qr,
         if title.is_empty() { "Jellyfin" } else { title },
         if detail.is_empty() {
-            "Looking for your server"
+            language.t("lookingForServer")
         } else {
             detail
         },
@@ -1974,7 +2023,7 @@ fn jellyfin_link(out: &mut Scene, state: &State, assets: &Assets) {
         Target::JellyfinServer(shown),
         list_cell(shown),
         CellContent {
-            name: "Enter address with your phone",
+            name: language.t("enterAddressWithPhone"),
             value: None,
             desc: None,
             chevron: true,
@@ -2028,8 +2077,8 @@ fn jellyfin_link(out: &mut Scene, state: &State, assets: &Assets) {
         out,
         state,
         [
-            (Target::JellyfinNewCode, "New code"),
-            (Target::JellyfinCancel, "Cancel"),
+            (Target::JellyfinNewCode, language.t("newCode")),
+            (Target::JellyfinCancel, language.t("cancel")),
         ],
     );
 }
@@ -2116,14 +2165,15 @@ fn sign_in_buttons(out: &mut Scene, state: &State, buttons: [(Target, &str); 2])
 
 /// Plex sign-in (approved mockup 25.10): QR left, plex.tv/link code right.
 fn plex_link(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     panels(out, MAX_HEIGHT);
     let start = out.draw.len();
     sign_in_qr(
         out,
         assets,
         &state.plex_qr,
-        "Scan with your phone",
-        "The code is filled in for you",
+        language.t("scanWithPhone"),
+        language.t("codeFilledIn"),
     );
     out.settings_sidebar_range = start..out.draw.len();
 
@@ -2135,7 +2185,7 @@ fn plex_link(out: &mut Scene, state: &State, assets: &Assets) {
     let block_h = 64. + S32 + tile_h + S32 + 44. + S24 + 44.;
     let block_y = TOP + (actions_y - S24 - TOP - block_h) / 2.;
     out.text(
-        "Go to plex.tv/link and enter",
+        language.t("goToPlexLink"),
         Rect::new(RIGHT + S32, block_y, WIDTH - 2. * S32, 64.),
         TextStyle::new(44.)
             .display(true)
@@ -2184,13 +2234,14 @@ fn plex_link(out: &mut Scene, state: &State, assets: &Assets) {
         out,
         state,
         [
-            (Target::PlexNewCode, "New code"),
-            (Target::PlexCancel, "Cancel"),
+            (Target::PlexNewCode, language.t("newCode")),
+            (Target::PlexCancel, language.t("cancel")),
         ],
     );
 }
 
 fn stack_config(out: &mut Scene, state: &State, assets: &Assets, i: usize) {
+    let language = state.preferences.language;
     let Some(stack) = state.preferences.stacks.get(i) else {
         return;
     };
@@ -2224,28 +2275,48 @@ fn stack_config(out: &mut Scene, state: &State, assets: &Assets, i: usize) {
         let jellyfin = jellyfin || stack.source == "plex";
         let rows = [
             (
-                if jellyfin { "Row" } else { "Category" },
+                language.t(if jellyfin {
+                    "stackRow"
+                } else {
+                    "stackCategory"
+                }),
                 Some(category.as_str()),
                 true,
             ),
-            ("Card shape", Some(stack.shape.label()), true),
+            (language.t("cardShape"), Some(stack.shape.label()), true),
             (
-                "Show on Home",
-                Some(if stack.show { "On" } else { "Off" }),
+                language.t("showOnHome"),
+                Some(language.t(if stack.show { "stateOn" } else { "stateOff" })),
                 false,
             ),
-            ("Move up", if i == 0 { Some("Top") } else { None }, false),
             (
-                "Move down",
-                if i + 1 == n { Some("Bottom") } else { None },
+                language.t("moveUp"),
+                if i == 0 {
+                    Some(language.t("positionTop"))
+                } else {
+                    None
+                },
+                false,
+            ),
+            (
+                language.t("moveDown"),
+                if i + 1 == n {
+                    Some(language.t("positionBottom"))
+                } else {
+                    None
+                },
                 false,
             ),
             if jellyfin {
-                ("Sign out", Some(account.as_str()), false)
+                (language.t("signOut"), Some(account.as_str()), false)
             } else {
-                ("Unpair Luma", Some("Delete Luma credentials"), false)
+                (
+                    language.t("unpairLuma"),
+                    Some(language.t("deleteLumaCredentials")),
+                    false,
+                )
             },
-            ("Remove", None, false),
+            (language.t("remove"), None, false),
         ];
         for (k, (name, value, chevron)) in rows.into_iter().enumerate() {
             cell(
@@ -2268,21 +2339,33 @@ fn stack_config(out: &mut Scene, state: &State, assets: &Assets, i: usize) {
     }
     let collection = crate::stacks::collection_label(stack);
     let rows: [(&str, Option<&str>, bool); 7] = [
-        ("Collection", Some(&collection), true),
-        ("Card shape", Some(stack.shape.label()), true),
-        ("Card shape", Some(stack.shape.label()), true),
+        (language.t("collection"), Some(&collection), true),
+        (language.t("cardShape"), Some(stack.shape.label()), true),
+        (language.t("cardShape"), Some(stack.shape.label()), true),
         (
-            "Show on Home",
-            Some(if stack.show { "On" } else { "Off" }),
+            language.t("showOnHome"),
+            Some(language.t(if stack.show { "stateOn" } else { "stateOff" })),
             false,
         ),
-        ("Move up", if i == 0 { Some("Top") } else { None }, false),
         (
-            "Move down",
-            if i + 1 == n { Some("Bottom") } else { None },
+            language.t("moveUp"),
+            if i == 0 {
+                Some(language.t("positionTop"))
+            } else {
+                None
+            },
             false,
         ),
-        ("Remove", None, false),
+        (
+            language.t("moveDown"),
+            if i + 1 == n {
+                Some(language.t("positionBottom"))
+            } else {
+                None
+            },
+            false,
+        ),
+        (language.t("remove"), None, false),
     ];
     for (k, (name, value, chevron)) in rows.into_iter().enumerate() {
         cell(
@@ -2366,6 +2449,7 @@ fn stack_choices(out: &mut Scene, state: &State, assets: &Assets, i: usize, mode
 }
 
 fn category(out: &mut Scene, state: &State, assets: &Assets, group: usize) {
+    let language = state.preferences.language;
     let groups = state.video_groups_for_filter(0);
     let Some((_src, _name, items)) = groups.get(group) else {
         return;
@@ -2377,7 +2461,13 @@ fn category(out: &mut Scene, state: &State, assets: &Assets, group: usize) {
         .filter(|&&i| !state.preferences.video_excluded.contains(&catalog[i].id))
         .count();
     out.text(
-        format!("{count} of {} selected", items.len()),
+        language.format(
+            "countOfTotalSelected",
+            &[
+                ("count", &count.to_string()),
+                ("total", &items.len().to_string()),
+            ],
+        ),
         Rect::new(
             LEFT + S24 + BACK_SIZE + S16,
             TOP + S24 + (BACK_SIZE - 42.) / 2.,
@@ -2391,18 +2481,30 @@ fn category(out: &mut Scene, state: &State, assets: &Assets, group: usize) {
     // A 56px Select All control with vertically and horizontally centred copy.
     // The regular 80px list-cell renderer cannot be used for this short button.
     let target = Target::VideoSelectAll(group);
-    let button = Rect::new(1920. - EDGE - S24 - 270., TOP + S24, 270., BACK_SIZE);
+    let button_style = text(29., 500, 0.);
+    let button_w = assets
+        .width(language.t("deselectAll"), button_style)
+        .max(assets.width(language.t("selectAllCaps"), button_style))
+        .ceil()
+        .max(222.)
+        + 48.;
+    let button = Rect::new(
+        1920. - EDGE - S24 - button_w,
+        TOP + S24,
+        button_w,
+        BACK_SIZE,
+    );
     let (focused, t) = focus(state, &target, button, 0.04);
     out.shape(button, CELL_RADIUS, c(0xffffff, 0.10));
     let ink = focus_fill(out, state, focused, CELL_RADIUS, t);
     out.text(
         if count == items.len() {
-            "Deselect All"
+            language.t("deselectAll")
         } else {
-            "Select All"
+            language.t("selectAllCaps")
         },
         Rect::new(button.x, button.y + S8, button.w, 40.),
-        text(29., 500, 0.),
+        button_style,
         blend(WHITE, ink, t),
         true,
     );
@@ -2472,6 +2574,7 @@ fn category(out: &mut Scene, state: &State, assets: &Assets, group: usize) {
     ))));
 }
 pub(super) fn render(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     match state.settings_level {
         SettingsLevel::Root => root(out, state, assets),
         SettingsLevel::Widgets(page) => widgets_settings::render(out, state, assets, page),
@@ -2503,12 +2606,15 @@ pub(super) fn render(out: &mut Scene, state: &State, assets: &Assets) {
                 state,
                 assets,
                 Some(state.preferences.video_index),
-                "Type",
-                "Choose wallpaper source",
+                language.t("wallpaperType"),
+                language.t("chooseWallpaperSource"),
                 PREVIEW_MIN,
             );
             out.settings_sidebar_range = preview_start..out.draw.len();
-            for (i, name) in ["Photo", "Video"].into_iter().enumerate() {
+            for (i, name) in [language.t("wallpaperPhoto"), language.t("wallpaperVideo")]
+                .into_iter()
+                .enumerate()
+            {
                 cell(
                     out,
                     state,

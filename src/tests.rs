@@ -3717,3 +3717,31 @@ fn unsupported_saved_media_source_is_ignored_without_losing_other_settings() {
     assert_eq!(prefs.stacks[0].collection, "recent");
     assert!(prefs.luma_player);
 }
+
+#[test]
+fn the_navigation_bar_fits_on_screen_in_every_language() {
+    // The Smart Home tab used to bypass the catalogue, so the bar was only ever
+    // measured with the English "Smart Home". Translations are much wider:
+    // "Casa inteligente" and "Maison connectée" both nearly double that tab.
+    let assets = view::Assets {
+        root: PathBuf::new(),
+        version: "test".into(),
+        metrics: BTreeMap::new(),
+        catalog_metrics: BTreeMap::new(),
+        active_heading: std::cell::Cell::new(crate::typography::HeadingFont::default()),
+        active_text: std::cell::Cell::new(crate::typography::TextFont::default()),
+        heading_pct: std::cell::Cell::new(100),
+        text_pct: std::cell::Cell::new(100),
+        artwork: crate::app_artwork::Service::new(false),
+    };
+    for language in crate::i18n::Language::ALL {
+        let nav = view::navigation_for(&assets, language, true);
+        assert!(
+            nav.surface.x >= 0. && nav.surface.x + nav.surface.w <= 1920.,
+            "{} navigation runs off screen: {}..{}",
+            language.code(),
+            nav.surface.x,
+            nav.surface.x + nav.surface.w,
+        );
+    }
+}

@@ -189,8 +189,9 @@ try {
     contains(input, key, 'zh');
   const wallpaper = await scenario('zh-wallpaper', 'settings,down,down,enter');
   contains(wallpaper, 'settings', 'zh');
-  for (const item of ['Type', 'Photo', 'Videos', 'Shuffle'])
-    assert.ok(wallpaper.ui_text.includes(item), `Missing Wallpaper setting: ${item}`);
+  // These rows used to read English in every locale; assert the translations now.
+  for (const key of ['wallpaperType', 'wallpaperPhoto', 'wallpaperVideos', 'shuffle'])
+    contains(wallpaper, key, 'zh');
   const keyboard = await scenario('zh-keyboard', 'apps,type:Netflix');
   for (const key of ['findApp', 'space', 'delete', 'clear', 'done']) contains(keyboard, key, 'zh');
   const weatherSettings = await scenario(
