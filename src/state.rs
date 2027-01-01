@@ -83,6 +83,7 @@ pub enum Target {
     AppNamesHome,
     AppNamesApps,
     ClockVisible,
+    DateVisible,
     ClockFormat,
     ClockTimeFormat,
     Background(usize),
@@ -2565,6 +2566,7 @@ impl State {
                 Some(Subpage::AppNames) => Some(vec![Target::AppNamesHome, Target::AppNamesApps]),
                 Some(Subpage::Clock) => Some(vec![
                     Target::ClockVisible,
+                    Target::DateVisible,
                     Target::ClockFormat,
                     Target::ClockTimeFormat,
                 ]),
@@ -4447,6 +4449,10 @@ impl State {
             }
             Target::ClockVisible => {
                 self.preferences.show_clock = !self.preferences.show_clock;
+                return vec![Effect::Save];
+            }
+            Target::DateVisible => {
+                self.preferences.show_date = !self.preferences.show_date;
                 return vec![Effect::Save];
             }
             Target::ClockFormat | Target::ClockTimeFormat => {

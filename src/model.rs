@@ -258,6 +258,8 @@ pub struct Preferences {
     pub show_app_names: bool,
     /// Time of day at the top left of every page, above the date.
     pub show_clock: bool,
+    /// Weekday and date under the navigation, below the clock.
+    pub show_date: bool,
     pub hour_24: bool,
     pub reduced_motion: bool,
     pub show_seconds: bool,
@@ -332,6 +334,7 @@ impl Default for Preferences {
             show_home_names: false,
             show_app_names: true,
             show_clock: true,
+            show_date: true,
             hour_24: false,
             reduced_motion: false,
             show_seconds: false,

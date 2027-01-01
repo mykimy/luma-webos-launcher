@@ -381,6 +381,9 @@ mod tests {
             &time::format_description::well_known::Rfc3339,
         )
         .unwrap();
+        // tests/smoke.mjs asserts this exact string leaves the header when
+        // Show date is off, at this exact time.
+        assert_eq!(Language::En.date(now), "WEDNESDAY, OCTOBER 21");
         assert_eq!(Language::De.date(now), "MITTWOCH, 21. OKTOBER");
         assert_eq!(Language::Es.date(now), "MIÉRCOLES, 21 DE OCTUBRE");
         assert_eq!(Language::Pt.date(now), "QUARTA-FEIRA, 21 DE OUTUBRO");

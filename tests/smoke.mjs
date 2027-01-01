@@ -97,6 +97,7 @@ try {
   assert.equal(clock.subpage, 'Clock');
   assert.equal(clock.focus, 'ClockVisible');
   assert.ok(clock.ui_text.includes('Show clock'));
+  assert.ok(clock.ui_text.includes('Show date'));
   assert.ok(clock.ui_text.includes('Clock format'));
   assert.ok(clock.ui_text.includes('Time format'));
   const input = await scenario(
@@ -206,22 +207,23 @@ try {
   assert.equal(renamedInput.focus, 'InputRename');
   assert.equal(renamedInput.preferences.input_names['com.webos.app.hdmi2'], 'Console');
   assert.ok(renamedInput.ui_text.includes('Clear name'));
-  // Clock opens on Show clock; one down reaches Clock format, two Time format.
+  // Clock opens on Show clock, then Show date; two downs reach Clock format,
+  // three Time format.
   const clockEditor = 'settings,down,enter,down,enter';
-  const timeFormat = await scenario('clock-time-format', `${clockEditor},down,down,enter`);
+  const timeFormat = await scenario('clock-time-format', `${clockEditor},down,down,down,enter`);
   assert.equal(timeFormat.subpage, 'TimeFormat');
   assert.deepEqual(timeFormat.focus, { Choice: 0 });
   assert.ok(timeFormat.ui_text.includes('HH:MM'));
   assert.ok(timeFormat.ui_text.includes('HH:MM:SS'));
   const withSeconds = await scenario(
     'clock-time-format-saved',
-    `${clockEditor},down,down,enter,down,enter`,
+    `${clockEditor},down,down,down,enter,down,enter`,
   );
   assert.equal(withSeconds.subpage, 'Clock');
   assert.equal(withSeconds.focus, 'ClockTimeFormat');
   assert.equal(withSeconds.preferences.show_seconds, true);
   assert.equal(withSeconds.preferences.hour_24, false);
-  const clockFocus = await scenario('clock-format-focus', `${clockEditor},down,enter,down`);
+  const clockFocus = await scenario('clock-format-focus', `${clockEditor},down,down,enter,down`);
   assert.equal(clockFocus.subpage, 'ClockFormat');
   assert.deepEqual(clockFocus.focus, { Choice: 1 });
   // Off drops the time from the header and survives the restart; on brings it
@@ -233,6 +235,17 @@ try {
   const clockShown = await scenario('clock-restored', `${clockEditor},enter,home`, fixedTime);
   assert.equal(clockShown.preferences.show_clock, true);
   assert.ok(timeShown(clockShown));
+  // The switch one row down drops the date on its own and leaves the time.
+  const dateShown = (state) => state.ui_text.includes('WEDNESDAY, OCTOBER 21');
+  const dateEditor = `${clockEditor},down`;
+  const dateHidden = await scenario('date-hidden', `${dateEditor},enter,home`, fixedTime);
+  assert.equal(dateHidden.preferences.show_date, false);
+  assert.equal(dateHidden.preferences.show_clock, true);
+  assert.ok(!dateShown(dateHidden));
+  assert.ok(timeShown(dateHidden));
+  const dateShownAgain = await scenario('date-restored', `${dateEditor},enter,home`, fixedTime);
+  assert.equal(dateShownAgain.preferences.show_date, true);
+  assert.ok(dateShown(dateShownAgain));
   const system = await scenario(
     'system-settings',
     'settings,down,down,down,down,down,down,down,down,enter,down',
