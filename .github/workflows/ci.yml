@@ -171,6 +171,15 @@ jobs:
           key: ${{ needs.assets.outputs.cache-key }}
           # Running the suite against missing assets would fail obscurely.
           fail-on-cache-miss: true
+      # The suites build the binary themselves, but on a budget meant for a
+      # warm target/: weather-smoke.mjs and translations-smoke.mjs allow their
+      # whole `run()` helper 30 seconds (tests/weather-smoke.mjs:96). That only
+      # ever held because clippy and the unit tests had already compiled
+      # everything earlier in the old single job. Building here keeps those
+      # timeouts guarding a hung app rather than a cold compile.
+      - name: Build the desktop binary
+        if: matrix.name != 'text-fits'
+        run: cargo build --locked --package luma
       - name: Exercise desktop rendering
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
