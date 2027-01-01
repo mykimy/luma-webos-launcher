@@ -12,6 +12,8 @@ pub enum GreetingStyle {
     Classic,
     #[default]
     Rude,
+    /// No headline on Home; its space is kept so the layout does not move.
+    Off,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

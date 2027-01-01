@@ -2584,12 +2584,7 @@ impl State {
             }
             if let Target::Choice(index) = self.focus {
                 let count = match self.subpage {
-                    Some(
-                        Subpage::ClockFormat
-                        | Subpage::TimeFormat
-                        | Subpage::Temperature
-                        | Subpage::GreetingStyle,
-                    ) => 2,
+                    Some(Subpage::ClockFormat | Subpage::TimeFormat | Subpage::Temperature) => 2,
                     Some(Subpage::Language) => Language::ALL.len(),
                     _ => 3,
                 };
@@ -4404,9 +4399,11 @@ impl State {
             Target::WeatherQuery => self.open_keyboard(TextField::Location),
             Target::GreetingStyle => {
                 self.subpage = Some(Subpage::GreetingStyle);
-                self.focus = Target::Choice(usize::from(
-                    self.preferences.greeting_style == GreetingStyle::Rude,
-                ));
+                self.focus = Target::Choice(match self.preferences.greeting_style {
+                    GreetingStyle::Classic => 0,
+                    GreetingStyle::Rude => 1,
+                    GreetingStyle::Off => 2,
+                });
                 self.scroll = 0.;
                 if !self.preferences.reduced_motion {
                     self.panel_started = Some(Instant::now());
@@ -4688,10 +4685,10 @@ impl State {
             Target::Choice(index) => {
                 match self.subpage.clone() {
                     Some(Subpage::GreetingStyle) => {
-                        self.preferences.greeting_style = if index == 1 {
-                            GreetingStyle::Rude
-                        } else {
-                            GreetingStyle::Classic
+                        self.preferences.greeting_style = match index {
+                            1 => GreetingStyle::Rude,
+                            2 => GreetingStyle::Off,
+                            _ => GreetingStyle::Classic,
                         }
                     }
                     Some(Subpage::ClockFormat) => self.preferences.hour_24 = index == 1,

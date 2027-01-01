@@ -2030,7 +2030,7 @@ fn home(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime) {
                 false,
             );
         }
-    } else {
+    } else if state.preferences.greeting_style == crate::weather_phrases::GreetingStyle::Classic {
         let greeting = language.greeting(now.hour(), &state.preferences.greeting_name);
         out.text(
             &greeting,
@@ -2045,6 +2045,7 @@ fn home(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime) {
             false,
         );
     }
+    // Off draws nothing but keeps the slot, so Favorites and widgets stay put.
     if greeting_bottom <= 0. {
         greeting_bottom = PHRASE_TOP + 110. - s;
     }
@@ -2880,6 +2881,11 @@ fn legacy_settings_body(out: &mut Scene, state: &State, assets: &Assets) {
                     None,
                     state.preferences.greeting_style == crate::weather_phrases::GreetingStyle::Rude,
                 ),
+                (
+                    language.t("stateOff"),
+                    None,
+                    state.preferences.greeting_style == crate::weather_phrases::GreetingStyle::Off,
+                ),
             ],
             Subpage::Temperature => vec![
                 (
@@ -3533,12 +3539,11 @@ fn background_settings(out: &mut Scene, state: &State, assets: &Assets) {
 
 fn greeting_settings(out: &mut Scene, state: &State, assets: &Assets) {
     let language = state.preferences.language;
-    let style_value =
-        if state.preferences.greeting_style == crate::weather_phrases::GreetingStyle::Rude {
-            "Rude"
-        } else {
-            "Classic"
-        };
+    let style_value = match state.preferences.greeting_style {
+        crate::weather_phrases::GreetingStyle::Classic => "Classic",
+        crate::weather_phrases::GreetingStyle::Rude => "Rude",
+        crate::weather_phrases::GreetingStyle::Off => language.t("stateOff"),
+    };
     row(
         out,
         state,
@@ -3549,7 +3554,7 @@ fn greeting_settings(out: &mut Scene, state: &State, assets: &Assets) {
             title: "Greeting style",
             icon: Some("type"),
             value: Some(style_value),
-            description: Some("Classic greeting or weather-aware Rude headlines"),
+            description: Some("Classic greeting, weather-aware Rude headlines or none"),
             selected: false,
             chevron: true,
         },

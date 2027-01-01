@@ -104,7 +104,8 @@ General has an **App names** subpage with independent **Show on Home** and **Sho
 Home captions default to off and Apps captions default to on, stored independently in `show_home_names`
 and `show_app_names`. The legacy `show_names` preference does not override these defaults. Hidden
 captions do not reserve layout space.
-The **Greeting** subpage contains **Name** and **Clear name**. Selecting Name opens the text keyboard
+The **Greeting** subpage contains **Greeting style** (Classic, Rude or Off), **Name** and
+**Clear name**. Off leaves the headline space on Home empty. Selecting Name opens the text keyboard
 (the system keyboard on the TV) and the name is appended to the Home greeting ("Good evening, Ana.").
 The keyboard starts empty; closing it without a name preserves the saved value. Clear name removes
 it. Preferences are saved when the keyboard closes, including automatic system-keyboard dismissal.

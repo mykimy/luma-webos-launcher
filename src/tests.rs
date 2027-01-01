@@ -1746,6 +1746,26 @@ fn rude_greeting_is_default_and_choice_persists_without_touching_other_preferenc
 }
 
 #[test]
+fn greeting_off_is_reachable_with_the_remote_and_persists() {
+    use crate::weather_phrases::GreetingStyle;
+    let mut state = ready();
+    state.open(2);
+    state.focus = Target::Setting(6);
+    state.activate();
+    state.activate();
+    assert_eq!(state.focus, Target::Choice(1));
+    state.direction(Direction::Down, &controls(&state));
+    assert_eq!(state.focus, Target::Choice(2));
+    assert_eq!(state.activate(), vec![Effect::Save]);
+    assert_eq!(state.preferences.greeting_style, GreetingStyle::Off);
+    let prefs = serde_json::to_string(&state.preferences).unwrap();
+    let reread: crate::model::Preferences = serde_json::from_str(&prefs).unwrap();
+    assert_eq!(reread.greeting_style, GreetingStyle::Off);
+    state.activate();
+    assert_eq!(state.focus, Target::Choice(2));
+}
+
+#[test]
 fn smart_home_preferences_backward_compatible() {
     let old = serde_json::json!({"background":"dunes","favorites":["spotify-beehive"]});
     let settings: crate::model::Preferences = serde_json::from_value(old).unwrap();
