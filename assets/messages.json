@@ -2894,5 +2894,13 @@
     "zh": "正在启动手机登录…",
     "pt": "Iniciando o login pelo celular…",
     "fr": "Démarrage de la connexion par téléphone…"
+  },
+  "showVideoName": {
+    "en": "Show video name",
+    "de": "Videonamen anzeigen",
+    "es": "Mostrar el nombre del vídeo",
+    "zh": "显示视频名称",
+    "pt": "Mostrar o nome do vídeo",
+    "fr": "Afficher le nom de la vidéo"
   }
 }

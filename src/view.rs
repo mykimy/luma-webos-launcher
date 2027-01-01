@@ -926,7 +926,10 @@ pub fn scene_with_pill(
         }
         // Clean wallpaper: the clip's name, small, bottom left, as on tvOS.
         let shown = state.ambient_away(4. * AMBIENT_STAGGER);
-        if shown > 0. && state.preferences.background == "video" {
+        if shown > 0.
+            && state.preferences.background == "video"
+            && state.preferences.show_video_name
+        {
             let name = crate::video_catalog::all()
                 .get(state.preferences.video_index)
                 .map(|v| v.name.trim())
@@ -1589,10 +1592,10 @@ pub(crate) fn section_title(out: &mut Scene, assets: &Assets, label: &str, y: f3
 }
 
 /// Variant D: a quiet caption under the headline. Hidden (space kept) when the
-/// clip has no name; on focus a capsule with ‹ › appears.
+/// clip has no name or the setting is off; on focus a capsule with ‹ › appears.
 fn video_caption(out: &mut Scene, state: &State, assets: &Assets, y: f32, max_w: f32) {
     let rect_h = 48.;
-    if state.preferences.background != "video" {
+    if state.preferences.background != "video" || !state.preferences.show_video_name {
         return;
     }
     let video = crate::video_catalog::all().get(state.preferences.video_index);
