@@ -1273,14 +1273,19 @@ impl Renderer {
         let path = match camera_key(&path) {
             // Snapshots decode off the GL thread; until the new one is in, the
             // camera keeps showing its previous snapshot.
-            Some(camera) if !self.textures.contains_key(&path) => {
-                if !self.stills.pending.contains(&path)
+            Some(camera) if !matches!(self.textures.get(&path), Some(Some(_))) => {
+                // A snapshot that failed to decode has an empty entry: asking
+                // again would fail again, on every redraw.
+                if !self.textures.contains_key(&path)
+                    && !self.stills.pending.contains(&path)
                     && self.stills.requests.send((path.clone(), false)).is_ok()
                 {
                     self.stills.pending.insert(path.clone());
                 }
                 match self.cameras.get(camera) {
-                    Some(previous) if self.textures.contains_key(previous) => previous.clone(),
+                    Some(previous) if matches!(self.textures.get(previous), Some(Some(_))) => {
+                        previous.clone()
+                    }
                     _ => return,
                 }
             }
@@ -1416,10 +1421,18 @@ impl Renderer {
             self.stills.pending.remove(&path);
             // Even when it failed: the screen stops waiting for it.
             self.fresh = true;
+            let camera = camera_key(&path);
+            if let Some(camera) = camera {
+                forget_failed_snapshots(&mut self.textures, camera);
+            }
             let Some((full, frost)) = decoded else {
+                if camera.is_some() {
+                    eprintln!("Camera snapshot {path}: cannot decode");
+                    self.textures.insert(path, None);
+                }
                 continue;
             };
-            if let Some(camera) = camera_key(&path) {
+            if let Some(camera) = camera {
                 // A newer snapshot replaces the camera's previous one.
                 if let Some(old) = self.cameras.insert(camera.to_owned(), path.clone())
                     && old != path
@@ -2650,6 +2663,11 @@ fn camera_key(path: &str) -> Option<&str> {
     }
     Some(file.rsplit_once('-')?.0)
 }
+/// Each snapshot has its own numbered file, so once a newer one is in, the
+/// empty entries of this camera's unreadable ones are of no use.
+fn forget_failed_snapshots<T>(textures: &mut HashMap<String, Option<T>>, camera: &str) {
+    textures.retain(|path, texture| texture.is_some() || camera_key(path) != Some(camera));
+}
 /// Seconds a freshly decoded title-card picture takes to fade in.
 const IMAGE_FADE: f32 = 0.3;
 
@@ -2987,6 +3005,20 @@ mod frost_tests {
         assert!(super::is_video_still("/app/video-stills/12.jpg"));
         assert!(!super::is_video_still("/app/video-thumbnails/12.jpg"));
         assert!(!super::is_video_still("/app/wallpapers/dunes.jpg"));
+    }
+
+    #[test]
+    fn a_newer_snapshot_clears_only_its_own_cameras_failures() {
+        let file = |name: &str| format!("/app/ha-camera-cache/{name}.jpg");
+        let mut textures = std::collections::HashMap::from([
+            (file("camera.door-6"), Some(())),
+            (file("camera.door-7"), None),
+            (file("camera.yard-7"), None),
+            ("/app/posters/7.jpg".to_owned(), None),
+        ]);
+        super::forget_failed_snapshots(&mut textures, "camera.door");
+        assert!(!textures.contains_key(&file("camera.door-7")));
+        assert_eq!(textures.len(), 3);
     }
 
     #[test]
