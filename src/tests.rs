@@ -1746,6 +1746,81 @@ fn rude_greeting_is_default_and_choice_persists_without_touching_other_preferenc
 }
 
 #[test]
+fn greeting_off_is_reachable_with_the_remote_and_stays_readable_by_older_versions() {
+    use crate::weather_phrases::GreetingStyle;
+    let mut state = ready();
+    state.open(2);
+    state.focus = Target::Setting(6);
+    state.activate();
+    state.activate();
+    assert_eq!(state.focus, Target::Choice(1));
+    state.direction(Direction::Down, &controls(&state));
+    assert_eq!(state.focus, Target::Choice(2));
+    assert_eq!(state.activate(), vec![Effect::Save]);
+    assert!(!state.preferences.show_greeting);
+    // 2.2.160 and earlier exit at startup on any style but these two.
+    let saved = serde_json::to_value(&state.preferences).unwrap();
+    assert!(["classic", "rude"].contains(&saved["greeting_style"].as_str().unwrap()));
+    let reread: crate::model::Preferences = serde_json::from_value(saved).unwrap();
+    assert!(!reread.show_greeting);
+    // Reopening shows Off; picking a style brings the headline back.
+    state.activate();
+    assert_eq!(state.focus, Target::Choice(2));
+    state.focus = Target::Choice(0);
+    state.activate();
+    assert!(state.preferences.show_greeting);
+    assert_eq!(state.preferences.greeting_style, GreetingStyle::Classic);
+    let legacy: crate::model::Preferences = serde_json::from_str("{}").unwrap();
+    assert!(legacy.show_greeting);
+}
+
+#[test]
+fn greeting_off_hides_the_headline_and_keeps_favorites_at_the_classic_position() {
+    use crate::weather_phrases::{Category, GreetingStyle, Phrase};
+    use crate::{renderer::Draw, state::Rect};
+    let mut state = ready();
+    state.preferences.reduced_motion = true;
+    state.preferences.background = "dunes".into();
+    state.rude_weather.current = Some(Phrase {
+        category: Category::Cloudy,
+        title: "Grey again".into(),
+        subtitle: "Nothing to see".into(),
+    });
+    // Texts in the headline column between the header and Favorites.
+    let home = |state: &State| {
+        let texts: Vec<(String, Rect)> = scene(state)
+            .draw
+            .into_iter()
+            .filter_map(|draw| match draw {
+                Draw::Text(label, rect, ..) => Some((label, rect)),
+                _ => None,
+            })
+            .collect();
+        let favorites = texts
+            .iter()
+            .find(|(label, _)| label == "Favorite apps")
+            .expect("Favorites")
+            .1
+            .y;
+        let headline = texts
+            .iter()
+            .filter(|(_, r)| r.x < 600. && r.y > 200. && r.y < favorites)
+            .count();
+        (headline, favorites)
+    };
+    let (rude, _) = home(&state);
+    assert!(rude > 0);
+    state.preferences.greeting_style = GreetingStyle::Classic;
+    let (classic, classic_favorites) = home(&state);
+    assert!(classic > 0);
+    for style in [GreetingStyle::Classic, GreetingStyle::Rude] {
+        state.preferences.greeting_style = style;
+        state.preferences.show_greeting = false;
+        assert_eq!(home(&state), (0, classic_favorites));
+    }
+}
+
+#[test]
 fn smart_home_preferences_backward_compatible() {
     let old = serde_json::json!({"background":"dunes","favorites":["spotify-beehive"]});
     let settings: crate::model::Preferences = serde_json::from_value(old).unwrap();
