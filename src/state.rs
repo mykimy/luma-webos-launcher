@@ -82,6 +82,7 @@ pub enum Target {
     GreetingStyle,
     AppNamesHome,
     AppNamesApps,
+    ClockVisible,
     ClockFormat,
     ClockTimeFormat,
     Background(usize),
@@ -2558,7 +2559,11 @@ impl State {
                     Target::GreetingNameClear,
                 ]),
                 Some(Subpage::AppNames) => Some(vec![Target::AppNamesHome, Target::AppNamesApps]),
-                Some(Subpage::Clock) => Some(vec![Target::ClockFormat, Target::ClockTimeFormat]),
+                Some(Subpage::Clock) => Some(vec![
+                    Target::ClockVisible,
+                    Target::ClockFormat,
+                    Target::ClockTimeFormat,
+                ]),
                 _ => None,
             };
             if let Some(rows) = setting_rows
@@ -4434,6 +4439,10 @@ impl State {
                 self.preferences.show_app_names = !self.preferences.show_app_names;
                 return vec![Effect::Save];
             }
+            Target::ClockVisible => {
+                self.preferences.show_clock = !self.preferences.show_clock;
+                return vec![Effect::Save];
+            }
             Target::ClockFormat | Target::ClockTimeFormat => {
                 let format = self.focus == Target::ClockFormat;
                 self.subpage = Some(if format {
@@ -4514,7 +4523,7 @@ impl State {
                         if !self.preferences.reduced_motion {
                             self.panel_started = Some(Instant::now());
                         }
-                        self.focus = Target::ClockFormat;
+                        self.focus = Target::ClockVisible;
                         return vec![];
                     }
                     2 => self.preferences.reduced_motion = !self.preferences.reduced_motion,

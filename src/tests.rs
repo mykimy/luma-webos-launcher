@@ -753,6 +753,8 @@ fn clock_format_subpage_saves_and_restores_its_parent_row() {
             .is_empty()
     );
     assert_eq!(state.subpage, Some(crate::state::Subpage::Clock));
+    assert_eq!(state.focus, Target::ClockVisible);
+    state.direction(Direction::Down, &controls(&state));
     assert_eq!(state.focus, Target::ClockFormat);
     assert!(
         state
@@ -771,6 +773,7 @@ fn clock_format_subpage_saves_and_restores_its_parent_row() {
     assert!(state.subpage.is_none());
     assert_eq!(state.focus, Target::Setting(1));
     state.activate();
+    state.direction(Direction::Down, &controls(&state));
     state.activate();
     state.direction(Direction::Left, &controls(&state));
     assert_eq!(state.subpage, Some(crate::state::Subpage::Clock));
@@ -789,6 +792,7 @@ fn time_format_selects_seconds_without_changing_the_hour_format() {
     state.direction(Direction::Right, &controls(&state));
     assert_eq!(state.subpage, Some(crate::state::Subpage::Clock));
     assert!(!state.preferences.show_seconds);
+    state.direction(Direction::Down, &controls(&state));
     state.direction(Direction::Down, &controls(&state));
     assert_eq!(state.focus, Target::ClockTimeFormat);
     state.direction(Direction::Right, &controls(&state));
@@ -819,6 +823,58 @@ fn time_format_selects_seconds_without_changing_the_hour_format() {
     state.back();
     assert!(state.subpage.is_none());
     assert_eq!(state.focus, Target::Setting(1));
+}
+
+#[test]
+fn hiding_the_clock_leaves_the_date_and_survives_a_restart() {
+    use crate::renderer::Draw;
+    let mut state = ready();
+    state.preferences.reduced_motion = true;
+    let now = time::OffsetDateTime::UNIX_EPOCH;
+    let language = state.preferences.language;
+    let clock = language.clock(now, false, false);
+    let date = language.date(now).to_owned();
+    let drawn = |state: &State, label: &str| {
+        scene(state)
+            .draw
+            .iter()
+            .any(|draw| matches!(draw, Draw::Text(text, ..) if text.as_str() == label))
+    };
+    assert!(drawn(&state, &clock));
+    assert!(drawn(&state, &date));
+
+    // Reached with the remote: General, Clock, Show clock.
+    state.open(2);
+    state.focus = Target::Sidebar(0);
+    state.activate();
+    assert_eq!(state.focus, Target::Setting(0));
+    state.direction(Direction::Down, &controls(&state));
+    assert_eq!(state.focus, Target::Setting(1));
+    state.activate();
+    assert_eq!(state.subpage, Some(crate::state::Subpage::Clock));
+    assert_eq!(state.focus, Target::ClockVisible);
+    assert_eq!(state.activate(), vec![Effect::Save]);
+    assert!(!state.preferences.show_clock);
+    // The format rows stay reachable under it.
+    state.direction(Direction::Down, &controls(&state));
+    assert_eq!(state.focus, Target::ClockFormat);
+    state.direction(Direction::Down, &controls(&state));
+    assert_eq!(state.focus, Target::ClockTimeFormat);
+
+    // The date keeps its place under the navigation; only the time goes.
+    state.open(0);
+    assert!(!drawn(&state, &clock));
+    assert!(drawn(&state, &date));
+    // Neither format brings it back while the switch is off.
+    state.preferences.hour_24 = true;
+    state.preferences.show_seconds = true;
+    assert!(!drawn(&state, &language.clock(now, true, true)));
+
+    state.preferences.show_clock = true;
+    assert!(drawn(&state, &language.clock(now, true, true)));
+
+    let legacy: Preferences = serde_json::from_str("{}").unwrap();
+    assert!(legacy.show_clock);
 }
 
 #[test]

@@ -1060,23 +1060,25 @@ fn header(
     pill_width: f32,
 ) {
     let language = state.preferences.language;
-    let clock = language.clock(
-        now,
-        state.preferences.hour_24,
-        state.preferences.show_seconds,
-    );
     let layout = navigation_for(assets, language, state.show_smart_tab());
     // The clock digits are exactly as tall as the selected navigation pill
     // (52 px, NAV_TOP + NAV_PAD to its bottom); the date sits close under it.
     // Bitcoin stays in state for a future widget.
-    let clock_style = heading_fixed(assets, 64., 700).tracking(-0.03);
-    out.text(
-        &clock,
-        Rect::new(crate::state::HOME_STRIP_LEFT, 49.5, 760., 78.),
-        clock_style,
-        WHITE,
-        false,
-    );
+    if state.preferences.show_clock {
+        let clock = language.clock(
+            now,
+            state.preferences.hour_24,
+            state.preferences.show_seconds,
+        );
+        let clock_style = heading_fixed(assets, 64., 700).tracking(-0.03);
+        out.text(
+            &clock,
+            Rect::new(crate::state::HOME_STRIP_LEFT, 49.5, 760., 78.),
+            clock_style,
+            WHITE,
+            false,
+        );
+    }
     // Caps start 0.41 of the size below the box top: 14 px under the digits.
     out.text(
         language.date(now),
@@ -3668,7 +3670,17 @@ fn greeting_settings(out: &mut Scene, state: &State, assets: &Assets) {
 
 fn clock_settings(out: &mut Scene, state: &State, assets: &Assets) {
     let language = state.preferences.language;
-    for (index, (target, key, value)) in [
+    for (index, (target, key, value, chevron)) in [
+        (
+            Target::ClockVisible,
+            "showClock",
+            language.t(if state.preferences.show_clock {
+                "stateOn"
+            } else {
+                "stateOff"
+            }),
+            false,
+        ),
         (
             Target::ClockFormat,
             "clockFormat",
@@ -3677,6 +3689,7 @@ fn clock_settings(out: &mut Scene, state: &State, assets: &Assets) {
             } else {
                 "hour12"
             }),
+            true,
         ),
         (
             Target::ClockTimeFormat,
@@ -3686,6 +3699,7 @@ fn clock_settings(out: &mut Scene, state: &State, assets: &Assets) {
             } else {
                 "HH:MM"
             },
+            true,
         ),
     ]
     .into_iter()
@@ -3703,7 +3717,7 @@ fn clock_settings(out: &mut Scene, state: &State, assets: &Assets) {
                 value: Some(value),
                 description: None,
                 selected: false,
-                chevron: true,
+                chevron,
             },
         );
     }
