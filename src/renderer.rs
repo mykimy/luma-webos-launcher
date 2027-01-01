@@ -1323,8 +1323,13 @@ impl Renderer {
             .iter()
             .flat_map(|path| [path.clone(), format!("{path}#frost")])
             .collect();
+        // Each clip shown leaves a 130 KB copy; the rotation has hundreds.
+        let pinned = &self.stills.pinned;
+        self.frost_pixels
+            .retain(|path, _| pinned.contains(path) || !is_video_still(path));
         for path in paths {
-            let resident = self.textures.contains_key(path)
+            let resident = self.frost_pixels.contains_key(path)
+                && self.textures.contains_key(path)
                 && self.textures.contains_key(&format!("{path}#frost"));
             if resident || self.stills.pending.contains(path) {
                 continue;
@@ -1407,6 +1412,11 @@ impl Renderer {
     /// Camera snapshots or `#async` covers are still decoding off the GL thread.
     pub fn decoding(&self) -> bool {
         !self.stills.pending.is_empty() || !self.posters.pending.is_empty()
+    }
+
+    /// The last frame drew a picture that is still fading in.
+    pub fn fading(&self) -> bool {
+        self.fresh
     }
 
     /// A camera snapshot arrived since the last call: the scene needs a redraw.
@@ -2563,6 +2573,13 @@ fn tint_over(under: Color, over: Color) -> Color {
 fn opaque_frost(path: &str) -> Option<&str> {
     path.strip_suffix("#frost").filter(|source| is_jpeg(source))
 }
+/// First frame of a wallpaper clip, as `view::video_still_path` names it.
+fn is_video_still(path: &str) -> bool {
+    Path::new(path)
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|folder| folder == "video-stills")
+}
 fn is_jpeg(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     lower.ends_with(".jpg") || lower.ends_with(".jpeg")
@@ -2897,4 +2914,14 @@ pub(crate) fn open_image(path: impl AsRef<Path>) -> image::ImageResult<image::Dy
     image::ImageReader::open(path)?
         .with_guessed_format()?
         .decode()
+}
+
+#[cfg(test)]
+mod frost_tests {
+    #[test]
+    fn only_clip_stills_are_dropped_from_the_frost_copies() {
+        assert!(super::is_video_still("/app/video-stills/12.jpg"));
+        assert!(!super::is_video_still("/app/video-thumbnails/12.jpg"));
+        assert!(!super::is_video_still("/app/wallpapers/dunes.jpg"));
+    }
 }

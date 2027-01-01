@@ -14,6 +14,9 @@ pub enum GreetingStyle {
     Rude,
 }
 
+/// Crossfade from one headline to the next, in seconds.
+pub const FADE_TIME: f32 = 0.42;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DayRecord {
     pub day: i32,

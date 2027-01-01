@@ -769,13 +769,17 @@ fn main() {
     }
 }
 
+/// Rebuild `scene` in place. The frame it replaces supplies the outgoing layers
+/// of a transition, so nothing is copied on the frames between transitions.
 fn compose(
+    scene: &mut view::Scene,
     state: &mut State,
     assets: &view::Assets,
     pill: f32,
     width: f32,
     now: OffsetDateTime,
-) -> view::Scene {
+) {
+    let layer = |range: &std::ops::Range<usize>| scene.draw[range.clone()].to_vec();
     let current_page = state.page;
     if current_page != state.rendered_page {
         let direction = if state.page_index()
@@ -789,18 +793,12 @@ fn compose(
         } else {
             -1.
         };
-        if !state.last_body.is_empty() {
-            state.previous_page_layer = Some((
-                std::mem::take(&mut state.last_body),
-                Instant::now(),
-                direction,
-            ));
+        if !scene.body_range.is_empty() {
+            state.previous_page_layer = Some((layer(&scene.body_range), Instant::now(), direction));
         }
         state.rendered_page = current_page;
         state.previous_panel_layer = None;
         state.previous_sidebar_layer = None;
-        state.last_panel.clear();
-        state.last_sidebar.clear();
     } else if current_page == state::Page::Settings
         && ((state.rendered_section != state.section
             && state.settings_level != state::SettingsLevel::Root)
@@ -809,9 +807,9 @@ fn compose(
     {
         state.previous_panel_layer = None;
         state.previous_sidebar_layer = None;
-        if !state.last_panel.is_empty() {
+        if !scene.settings_panel_range.is_empty() {
             state.previous_panel_layer = Some((
-                std::mem::take(&mut state.last_panel),
+                layer(&scene.settings_panel_range),
                 Instant::now(),
                 (state.rendered_subpage != state.subpage
                     || state.rendered_settings_level != state.settings_level)
@@ -827,11 +825,10 @@ fn compose(
         && state.rendered_subpage == state.subpage
         && state.rendered_preview_focus != state.focus
         && !matches!(state.focus, Target::Nav(_) | Target::SettingsBack)
-        && !state.last_sidebar.is_empty()
+        && !scene.settings_sidebar_range.is_empty()
     {
-        state.previous_sidebar_layer =
-            Some((std::mem::take(&mut state.last_sidebar), Instant::now()));
-        state.previous_sidebar_key = state.last_sidebar_key;
+        state.previous_sidebar_layer = Some((layer(&scene.settings_sidebar_range), Instant::now()));
+        state.previous_sidebar_key = scene.settings_sidebar_key;
     }
     state.rendered_preview_focus = state.focus.clone();
     state.rendered_settings_level = state.settings_level;
@@ -841,21 +838,15 @@ fn compose(
         state.overlay,
         Some(state::Overlay::Keyboard | state::Overlay::Options { .. })
     );
-    if !overlay_open && !state.last_overlay.is_empty() {
-        state.previous_overlay_layer =
-            Some((std::mem::take(&mut state.last_overlay), Instant::now()));
+    if !overlay_open && !scene.overlay_range.is_empty() {
+        state.previous_overlay_layer = Some((layer(&scene.overlay_range), Instant::now()));
     }
-    let mut scene = view::scene_with_pill(state, assets, pill, width, now);
+    *scene = view::scene_with_pill(state, assets, pill, width, now);
     if !state.pointer && state.overlay.is_none() && state.reveal_focus(&scene.controls) {
-        scene = view::scene_with_pill(state, assets, pill, width, now);
+        *scene = view::scene_with_pill(state, assets, pill, width, now);
     }
-    state.last_body = scene.draw[scene.body_range.clone()].to_vec();
-    state.last_panel = scene.draw[scene.settings_panel_range.clone()].to_vec();
-    state.last_sidebar = scene.draw[scene.settings_sidebar_range.clone()].to_vec();
-    state.last_sidebar_key = scene.settings_sidebar_key;
+    state.composed = true;
     state.settings_art_live = scene.settings_sidebar_key != 0;
-    state.last_overlay = scene.draw[scene.overlay_range.clone()].to_vec();
-    scene
 }
 
 fn jellyfin_service() -> &'static jellyfin::Service {
@@ -2481,7 +2472,9 @@ fn run() -> Result<(), String> {
     let mut text_active = false;
     let mut initial_focus = options.script.is_empty();
     let scripted_input = !options.script.is_empty();
-    let mut scene = compose(
+    let mut scene = view::Scene::new();
+    compose(
+        &mut scene,
         &mut state,
         &assets,
         pill,
@@ -2897,10 +2890,16 @@ fn run() -> Result<(), String> {
             edge_lane_active = edge.map(|e| e.0);
         }
         // Rebuild hit regions before input whenever inventory/layout changed.
-        if state.dirty {
-            scene = compose(&mut state, &assets, pill, pill_width, now);
+        // Without input the frame below composes the scene once, on its own.
+        let incoming: Vec<Event> = queued_event
+            .take()
+            .into_iter()
+            .chain(events.poll_iter())
+            .collect();
+        if state.dirty && !incoming.is_empty() {
+            compose(&mut scene, &mut state, &assets, pill, pill_width, now);
         }
-        for event in queued_event.take().into_iter().chain(events.poll_iter()) {
+        for event in incoming {
             // tvOS interruption contract: the next real input snaps the previous
             // view transition to its destination BEFORE hit-testing. This also
             // keeps the Magic Remote Back button clickable during entry motion.
@@ -2918,7 +2917,7 @@ fn run() -> Result<(), String> {
                 state.previous_sidebar_layer = None;
                 state.focus_tweens.clear();
                 state.dirty = true;
-                scene = compose(&mut state, &assets, pill, pill_width, now);
+                compose(&mut scene, &mut state, &assets, pill, pill_width, now);
             }
             // Window-entry pointer events can arrive after a slow first upload.
             // Bounded scripted captures own input until their final frame; only
@@ -3154,7 +3153,7 @@ fn run() -> Result<(), String> {
                             };
                             for step in 0..steps {
                                 if step > 0 {
-                                    scene = compose(&mut state, &assets, pill, pill_width, now);
+                                    compose(&mut scene, &mut state, &assets, pill, pill_width, now);
                                 }
                                 pending.extend(state.direction(direction, &scene.controls));
                             }
@@ -3589,7 +3588,7 @@ fn run() -> Result<(), String> {
             }
             // SDL may deliver several navigation events in a single poll.
             if state.dirty {
-                scene = compose(&mut state, &assets, pill, pill_width, now);
+                compose(&mut scene, &mut state, &assets, pill, pill_width, now);
             }
         }
         if let Some(held) = &mut press
@@ -3640,6 +3639,9 @@ fn run() -> Result<(), String> {
                     state.pointer
                 );
             } else {
+                if state.dirty {
+                    compose(&mut scene, &mut state, &assets, pill, pill_width, now);
+                }
                 let pending = script(&action, &mut state, &scene.controls)?;
                 running &= effects(
                     pending,
@@ -3669,10 +3671,6 @@ fn run() -> Result<(), String> {
         if state.music.tick() {
             state.music_changed();
         }
-        // The pill's title scrolls while it has focus.
-        if state.music.now.is_some() && state::mini::ROW.contains(&state.focus) {
-            state.dirty = true;
-        }
         // SDL-webOS disables text input when its own panel is dismissed, even
         // if it did not forward a Back/Return key to the application.
         if text_active
@@ -3699,11 +3697,11 @@ fn run() -> Result<(), String> {
             }
             text_active = keyboard;
         }
-        // NOPE sky animates at up to 30fps, only on a visible Home.
-        // Prefer video decoding and remote navigation over decorative weather.
+        // The weather sky and scrolling titles animate at up to 30fps, only
+        // while the Home scene really shows one of them.
         let sky_running = visible
             && state.page == state::Page::Home
-            && state.preferences.show_weather
+            && scene.live
             && !state.preferences.reduced_motion;
         // Settings illustrations redraw at display rate (VSync paces them).
         // They never count as transient animation, so they cannot trigger
@@ -3840,7 +3838,7 @@ fn run() -> Result<(), String> {
             assets.active_text.set(state.preferences.text_font);
             assets.heading_pct.set(state.preferences.heading_size_pct);
             assets.text_pct.set(state.preferences.text_size_pct);
-            scene = compose(&mut state, &assets, pill, pill_width, now);
+            compose(&mut scene, &mut state, &assets, pill, pill_width, now);
             let (width, height) = window.drawable_size();
             if width > 0 && height > 0 {
                 if final_frame && let Some(path) = &options.screenshot {
@@ -4002,6 +4000,7 @@ fn run() -> Result<(), String> {
             || options.frames.is_some()
             || assets.artwork.pending()
             || renderer.decoding()
+            || renderer.fading()
             || video_swap_pending
         {
             8

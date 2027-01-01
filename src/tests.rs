@@ -1846,28 +1846,30 @@ fn motion_tabs_preserve_two_layers_on_first_frame_and_retarget_without_stacking(
     };
     let now = time::OffsetDateTime::UNIX_EPOCH;
     let nav = view::navigation_for(&assets, state.preferences.language, false);
-    let render = |state: &mut State| {
-        let index = state.page_index();
-        crate::compose(state, &assets, nav.items[index].x, nav.items[index].w, now)
+    let render = |frame: &mut view::Scene, state: &mut State| {
+        let item = nav.items[state.page_index()];
+        crate::compose(frame, state, &assets, item.x, item.w, now);
     };
-    let home = render(&mut state);
-    let n_home = home.body_range.len();
+    let mut frame = view::Scene::new();
+    render(&mut frame, &mut state);
+    let n_home = frame.body_range.len();
     assert!(n_home > 0);
     state.open(1);
-    let apps = render(&mut state);
+    render(&mut frame, &mut state);
+    let n_apps = frame.body_range.len();
     assert_eq!(state.rendered_page, Page::Apps);
     assert!(state.previous_page_layer.is_some());
     assert!(
-        apps.body_range.len() > state.previous_page_layer.as_ref().unwrap().0.len(),
+        n_apps > state.previous_page_layer.as_ref().unwrap().0.len(),
         "first page-switch frame contains both outgoing and incoming draws"
     );
     state.open(2);
-    let settings = render(&mut state);
+    render(&mut frame, &mut state);
     assert_eq!(state.rendered_page, Page::Settings);
-    assert!(!settings.body_range.is_empty());
+    assert!(!frame.body_range.is_empty());
     assert_eq!(
         state.previous_page_layer.as_ref().unwrap().0.len(),
-        apps.body_range.len(),
+        n_apps,
         "fast double-navigation targets the last composited visible frame"
     );
 }
@@ -2805,7 +2807,7 @@ fn settings_backdrops_stay_in_place_during_content_cascade_and_height_change() {
     state.open_settings();
     state.preferences.reduced_motion = false;
     let old_scene = scene(&state);
-    state.last_body = old_scene.draw[old_scene.body_range.clone()].to_vec();
+    state.composed = true;
     state.settings_level = SettingsLevel::Section;
     state.section = 0;
     let old = old_scene.draw[old_scene.settings_panel_range.clone()].to_vec();
@@ -3770,5 +3772,124 @@ fn the_navigation_bar_fits_on_screen_in_every_language() {
             nav.surface.x,
             nav.surface.x + nav.surface.w,
         );
+    }
+}
+
+#[test]
+fn home_redraws_on_its_own_only_while_something_on_it_moves() {
+    use std::time::Instant;
+    let mut state = ready();
+    assert!(scene(&state).live, "the weather sky moves");
+    state.ambient = Some((true, Instant::now()));
+    assert!(!scene(&state).live, "the screensaver hides the sky");
+    state.ambient = None;
+    state.ha_camera = Some("camera.door".into());
+    assert!(!scene(&state).live, "a full-screen camera covers Home");
+    state.ha_camera = None;
+    state.scroll = 900.;
+    assert!(!scene(&state).live, "the sky is scrolled away");
+    state.scroll = 0.;
+    // Only the block has a sky: the weather text line does not move.
+    state
+        .preferences
+        .widgets
+        .blocks
+        .retain(|b| b.kind != crate::widgets::Kind::Weather);
+    assert!(state.preferences.show_weather && state.weather_widget_shown());
+    assert!(!scene(&state).live, "no weather block");
+}
+
+#[test]
+fn waiting_for_a_deadline_redraws_once_and_does_not_keep_the_loop_awake() {
+    use crate::state::{CAMERA_WAIT, SCENE_FIRED};
+    use std::time::{Duration, Instant};
+    let ago = |seconds: f32| Instant::now() - Duration::from_secs_f32(seconds);
+    let mut state = ready();
+    state.preferences.reduced_motion = true;
+    state.ha_camera = Some("camera.door".into());
+    state.ha_camera_opened = Instant::now();
+    state.ha_scene_fired = Some(("scene.night".into(), Instant::now()));
+    state.tick();
+    state.dirty = false;
+    state.tick();
+    assert!(!state.animating() && !state.dirty, "nothing moves yet");
+    // The camera wait ends 20 ms from now.
+    state.ha_camera_opened = ago(CAMERA_WAIT - 0.02);
+    state.tick();
+    assert!(!state.dirty);
+    std::thread::sleep(Duration::from_millis(30));
+    state.tick();
+    assert!(state.dirty, "the camera gives up waiting");
+    state.dirty = false;
+    state.tick();
+    assert!(!state.dirty, "once");
+    state.ha_scene_fired = Some(("scene.night".into(), ago(SCENE_FIRED)));
+    state.tick();
+    assert!(state.dirty && state.ha_scene_fired.is_none());
+}
+
+#[test]
+fn an_animation_draws_every_pass_and_then_its_settled_frame() {
+    use std::time::{Duration, Instant};
+    let mut state = ready();
+    let long_ago = Instant::now() - Duration::from_secs(20);
+    state.page_started = long_ago;
+    state.focus_started = long_ago;
+    state.tick();
+    state.dirty = false;
+    state.tick();
+    assert!(!state.dirty && !state.animating(), "settled");
+    state.bounce(crate::state::BounceAxis::Page, 60.);
+    for _ in 0..3 {
+        state.dirty = false;
+        state.tick();
+        assert!(state.dirty, "the bounce needs every frame");
+    }
+    state.bounce = None;
+    state.dirty = false;
+    state.tick();
+    assert!(state.dirty, "the settled frame");
+    state.dirty = false;
+    state.tick();
+    assert!(!state.dirty);
+}
+
+#[test]
+fn home_animations_ask_for_their_own_frames_without_the_weather_sky() {
+    use std::time::{Duration, Instant};
+    let now = Instant::now();
+    let long_ago = now - Duration::from_secs(20);
+    type Step = fn(&mut State, Instant);
+    // How each one starts, for a given start time.
+    let cases: [(&str, Step); 3] = [
+        ("screensaver", |s, at| s.ambient = Some((true, at))),
+        ("video crossfade", |s, at| {
+            s.video_transition_started = Some(at)
+        }),
+        ("headline crossfade", |s, at| {
+            s.preferences.greeting_style = crate::weather_phrases::GreetingStyle::Rude;
+            s.rude_weather.changed_at = Some(at);
+        }),
+    ];
+    for (name, start) in cases {
+        let mut state = ready();
+        state.page_started = long_ago;
+        state.focus_started = long_ago;
+        state.tick();
+        state.tick();
+        assert!(!state.animating(), "{name}: settled before");
+        start(&mut state, Instant::now());
+        for _ in 0..3 {
+            state.dirty = false;
+            state.tick();
+            assert!(state.dirty && state.animating(), "{name}: every frame");
+        }
+        start(&mut state, long_ago);
+        state.dirty = false;
+        state.tick();
+        assert!(state.dirty && !state.animating(), "{name}: settled frame");
+        state.dirty = false;
+        state.tick();
+        assert!(!state.dirty, "{name}: then quiet");
     }
 }
