@@ -255,6 +255,14 @@
     "pt": "Relógio de 24 horas",
     "fr": "Horloge 24 heures"
   },
+  "showClock": {
+    "en": "Show clock",
+    "de": "Uhr anzeigen",
+    "es": "Mostrar el reloj",
+    "zh": "显示时钟",
+    "pt": "Mostrar o relógio",
+    "fr": "Afficher l’heure"
+  },
   "clockFormat": {
     "en": "Clock format",
     "de": "Uhrzeitformat",
