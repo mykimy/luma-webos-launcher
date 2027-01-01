@@ -1,5 +1,43 @@
 # lg-luma
 
+## 2.3.0
+
+### Minor Changes
+
+- 3ae734f: Add the black hole video by Xecutioner from Clean Your TV's Ribbon theme to the video wallpapers. It loops without a gap and is downloaded once each time it starts playing. Hand-picked rotations stay as they are; select it in Wallpaper settings.
+- c35971a: Add French to the bundled message catalog, selectable from Settings › General › Language. Every
+  interface string is translated, dates read as `MERCREDI 21 OCTOBRE` with `1ER` for the first of the
+  month, and weather searches and labels use the French locale.
+- e209435: Add an Off greeting style that hides the Home headline. Home keeps the space of a one-line greeting, so content below can sit higher than under a long Rude headline.
+- 9c129a5: Add a Show clock switch to Settings › General › Clock. Off hides the time at the top left; the date, the navigation and the clock formats stay as they were.
+- 8107623: Add a Show video name switch to Wallpaper settings. Off hides the clip name and its controls on Home, and the name shown once the interface clears away.
+- 9520455: Show a wallpaper splash at launch and match the saved background when staging the native Home integration.
+- f980223: Translate the settings, Smart Home and camera screens
+
+  Large parts of the UI were hard-coded English and stayed English in every
+  locale: the whole settings tree (General, Weather, Inputs, System, Widgets,
+  Stacks, Moonlight, Jellyfin, Plex, Wallpaper), the Smart Home dashboard,
+  detail sheets and camera screens, the Home Assistant pairing flow, and the
+  on-screen keyboard's field titles. They now read from the message catalogue
+  in all six languages.
+
+  Two related fixes fall out of this. The "Connected" highlight on the Smart
+  Home row compared the description against an English literal, so it only
+  ever lit up in English. And the Smart Home navigation tab was special-cased
+  to bypass the catalogue for want of a key; it now has one.
+
+  Several translations were wider than their fixed single-line boxes and were
+  cut off with an ellipsis. The boxes that hold a sentence (the Smart Home
+  empty state, the camera blur hint) now take two lines, the two buttons that
+  were a fixed width (the camera offline badge, Select All) size themselves to
+  their label, and the copy that was simply too long was shortened. The unpair
+  row's value was cut in English too, not just in translation.
+
+### Patch Changes
+
+- 26f0ab8: HDMI inputs now use the label set on the TV instead of built-in names. Luma no longer writes "BEAST" and "Apple TV" at startup. If you are upgrading and still see one of those names, use Clear name once on each affected input.
+- 9c129a5: Up in a settings subpage list now moves one row at a time. On the three-row Greeting list it used to jump straight back to the first row, skipping Name.
+
 ## 2.2.2
 
 ### Patch Changes
