@@ -263,6 +263,14 @@
     "pt": "Mostrar o relógio",
     "fr": "Afficher l’heure"
   },
+  "showDate": {
+    "en": "Show date",
+    "de": "Datum anzeigen",
+    "es": "Mostrar la fecha",
+    "zh": "显示日期",
+    "pt": "Mostrar a data",
+    "fr": "Afficher la date"
+  },
   "clockFormat": {
     "en": "Clock format",
     "de": "Uhrzeitformat",

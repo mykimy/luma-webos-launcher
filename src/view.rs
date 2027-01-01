@@ -1072,18 +1072,22 @@ fn header(
         );
     }
     // Caps start 0.41 of the size below the box top: 14 px under the digits.
-    out.text(
-        language.date(now),
-        Rect::new(
-            crate::state::HOME_STRIP_LEFT,
-            NAV_TOP + NAV_PAD + NAV_PILL + 14. - 0.41 * 27.,
-            760.,
-            40.,
-        ),
-        text(27., 500, -0.02),
-        c(0xf0f3f6, 0.82),
-        false,
-    );
+    // The box hangs off the navigation, not off the digits, so each of the two
+    // can go without the other moving.
+    if state.preferences.show_date {
+        out.text(
+            language.date(now),
+            Rect::new(
+                crate::state::HOME_STRIP_LEFT,
+                NAV_TOP + NAV_PAD + NAV_PILL + 14. - 0.41 * 27.,
+                760.,
+                40.,
+            ),
+            text(27., 500, -0.02),
+            c(0xf0f3f6, 0.82),
+            false,
+        );
+    }
     let nav = layout.surface;
     out.shadow(nav, NAV_HEIGHT / 2., 18., 4., 0.06);
     out.glass(nav, NAV_HEIGHT / 2.);
@@ -3693,6 +3697,16 @@ fn clock_settings(out: &mut Scene, state: &State, assets: &Assets) {
             Target::ClockVisible,
             "showClock",
             language.t(if state.preferences.show_clock {
+                "stateOn"
+            } else {
+                "stateOff"
+            }),
+            false,
+        ),
+        (
+            Target::DateVisible,
+            "showDate",
+            language.t(if state.preferences.show_date {
                 "stateOn"
             } else {
                 "stateOff"

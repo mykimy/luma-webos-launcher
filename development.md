@@ -97,13 +97,15 @@ that HDMI row, and the Background gallery to Background in the sidebar. Back fro
 focuses the Settings tab, then returns Home. Inside a subpage list (Clock, App names, Greeting)
 Up moves one row at a time, and from the first row leaves the list for the Settings tab. **System** in the sidebar groups **Refresh apps & inputs**
 and the vector power-icon **Quit app** action separately from General preferences.
-The **Clock** subpage contains **Show clock**, **Clock format** (12-hour or 24-hour) and
-**Time format** (`HH:MM` or `HH:MM:SS`, defaulting to `HH:MM`). Choosing a format returns to its
-row in Clock, and Back from Clock restores its General row. **Show clock** (`show_clock`, on by
-default) only drops the time from the top-left of every page: the date keeps its place under the
-navigation, and both formats stay editable for when it comes back. With the clock shown with
-seconds, the header redraws once per second instead of once per minute; hidden, it redraws once
-per minute for the date alone. Existing saved hour and seconds preferences are retained.
+The **Clock** subpage contains **Show clock**, **Show date**, **Clock format** (12-hour or
+24-hour) and **Time format** (`HH:MM` or `HH:MM:SS`, defaulting to `HH:MM`). Choosing a format
+returns to its row in Clock, and Back from Clock restores its General row. **Show clock**
+(`show_clock`, on by default) only drops the time from the top-left of every page, and **Show
+date** (`show_date`, on by default) only drops the weekday and date under it. Each box hangs off
+the navigation rather than off the other, so either can go without the other moving, and both
+formats stay editable for when the clock comes back. With the clock shown with seconds, the
+header redraws once per second instead of once per minute. Existing saved hour and seconds
+preferences are retained.
 General has an **App names** subpage with independent **Show on Home** and **Show on Apps** toggles.
 Home captions default to off and Apps captions default to on, stored independently in `show_home_names`
 and `show_app_names`. The legacy `show_names` preference does not override these defaults. Hidden

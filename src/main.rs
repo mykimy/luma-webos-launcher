@@ -2529,8 +2529,8 @@ fn run() -> Result<(), String> {
         let now = options
             .time
             .unwrap_or_else(|| OffsetDateTime::now_utc().to_offset(local_offset));
-        // Redraw once per minute for the date, or once per second while the
-        // clock is shown with seconds.
+        // Redraw once per minute for the date and the greeting, or once per
+        // second while the clock is shown with seconds.
         let clock_slot = if state.preferences.show_seconds && state.preferences.show_clock {
             now.unix_timestamp()
         } else {
