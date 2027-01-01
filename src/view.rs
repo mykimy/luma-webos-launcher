@@ -581,22 +581,14 @@ pub struct Navigation {
 }
 pub fn navigation_for(assets: &Assets, language: Language, show_smart: bool) -> Navigation {
     let keys = if show_smart {
-        vec!["home", "apps", "Smart Home", "settings"]
+        vec!["home", "apps", "sectionSmartHome", "settings"]
     } else {
         vec!["home", "apps", "settings"]
     };
     let widths: Vec<f32> = keys
         .iter()
         .map(|key| {
-            (assets.width(
-                if *key == "Smart Home" {
-                    key
-                } else {
-                    language.t(key)
-                },
-                nav_label_style(),
-            ) + 2. * NAV_TAB_PAD_X)
-                .max(104.)
+            (assets.width(language.t(key), nav_label_style()) + 2. * NAV_TAB_PAD_X).max(104.)
         })
         .collect();
     // One padding everywhere: the pill sits NAV_PAD from every surface edge.
@@ -1110,18 +1102,14 @@ fn header(
         Draw::RoundedGradient(pill, NAV_PILL / 2., c(0xfafafa, 1.), c(0xe5e5e5, 1.))
     });
     let keys = if state.show_smart_tab() {
-        vec!["home", "apps", "Smart Home", "settings"]
+        vec!["home", "apps", "sectionSmartHome", "settings"]
     } else {
         vec!["home", "apps", "settings"]
     };
     for (index, key) in keys.into_iter().enumerate() {
         let rect = layout.items[index];
         out.text(
-            if key == "Smart Home" {
-                key
-            } else {
-                language.t(key)
-            },
+            language.t(key),
             line_box(rect, nav_label_style()),
             nav_label_style(),
             {
@@ -2787,6 +2775,7 @@ fn location_settings(out: &mut Scene, state: &State, assets: &Assets) {
 fn settings(out: &mut Scene, state: &State, assets: &Assets) {
     // A settings level owns the entire canvas. Navigation pushes to new pages,
     // rather than keeping a permanent left-hand sidebar.
+    let language = state.preferences.language;
     let start = out.draw.len();
     out.settings_sidebar_range = start..start;
     out.settings_panel_range.start = start;
@@ -2800,12 +2789,28 @@ fn settings(out: &mut Scene, state: &State, assets: &Assets) {
         return;
     }
     let (title, icon, detail) = match state.section {
-        0 => ("General", "settings", "Personalize Luma"),
-        WEATHER_SECTION => ("Weather", "clock", "Local conditions on Home"),
-        crate::state::INPUTS_SECTION => ("Inputs", "tv", "Manage connected devices"),
-        crate::state::SMARTHOME_SECTION => ("Smart Home", "tv", "Home Assistant devices"),
-        _ if state.root.is_some() => ("System", "settings", "Launcher and root features"),
-        _ => ("System", "settings", "Device and launcher controls"),
+        0 => (
+            language.t("interface"),
+            "settings",
+            language.t("detailGeneral"),
+        ),
+        WEATHER_SECTION => (language.t("weather"), "clock", language.t("detailWeather")),
+        crate::state::INPUTS_SECTION => (
+            language.t("inputsHeading"),
+            "tv",
+            language.t("detailInputs"),
+        ),
+        crate::state::SMARTHOME_SECTION => (
+            language.t("sectionSmartHome"),
+            "tv",
+            language.t("hintSmartHome"),
+        ),
+        _ if state.root.is_some() => (
+            language.t("system"),
+            "settings",
+            language.t("detailSystemRoot"),
+        ),
+        _ => (language.t("system"), "settings", language.t("hintSystem")),
     };
     tvos_settings_view::page_head(out, state, assets, title, icon, detail);
     legacy_settings_body(out, state, assets);
@@ -2872,14 +2877,14 @@ fn legacy_settings_body(out: &mut Scene, state: &State, assets: &Assets) {
             }
             Subpage::GreetingStyle => vec![
                 (
-                    "Classic",
+                    language.t("greetingClassic"),
                     None,
                     state.preferences.show_greeting
                         && state.preferences.greeting_style
                             == crate::weather_phrases::GreetingStyle::Classic,
                 ),
                 (
-                    "Rude",
+                    language.t("greetingRude"),
                     None,
                     state.preferences.show_greeting
                         && state.preferences.greeting_style
@@ -3003,8 +3008,8 @@ fn legacy_settings_body(out: &mut Scene, state: &State, assets: &Assets) {
                     "refresh",
                 ),
                 (5, language.t("quitApp"), "power"),
-                (7, "Original LG Home", "tv"),
-                (8, "Video library · full screen", "tv"),
+                (7, language.t("originalLgHome"), "tv"),
+                (8, language.t("videoLibraryFullScreen"), "tv"),
             ]
             .into_iter()
             .enumerate()
@@ -3045,7 +3050,7 @@ fn root_feature_rows(
     let w = tvos_settings_view::WIDTH - 2. * tvos_settings_view::S32;
     let mut y = tvos_settings_view::TOP + tvos_settings_view::S32 + 4. * 92. + 16. - state.scroll;
     out.text(
-        "ROOT FEATURES",
+        language.t("rootFeatures"),
         Rect::new(x + 32., y + 6., w - 64., 36.),
         text(25., 600, 0.04),
         c(0xffffff, 0.55),
@@ -3060,9 +3065,9 @@ fn root_feature_rows(
         Target::Setting(9),
         Rect::new(x, y, w, 104.),
         tvos_settings_view::CellContent {
-            name: "Open Luma at power on",
+            name: language.t("openLumaAtPowerOn"),
             value: Some(state_text(root.wake)),
-            desc: Some("Instead of the last input or LG Home"),
+            desc: Some(language.t("openLumaHint")),
             chevron: false,
             checked: false,
             partial: false,
@@ -3076,7 +3081,7 @@ fn root_feature_rows(
         Target::Setting(10),
         Rect::new(x, y, w, 104.),
         tvos_settings_view::CellContent {
-            name: "LG Home Auto Launch",
+            name: language.t("lgHomeAutoLaunch"),
             value: Some(match root.home_auto_launch {
                 Some(on) => state_text(on),
                 None => "?",
@@ -3097,7 +3102,10 @@ fn input_settings_groups(out: &mut Scene, state: &State, assets: &Assets) {
     let mut y = tvos_settings_view::TOP + tvos_settings_view::S32 - state.scroll;
     // Never insert blank slots for absent/hidden HDMI ports. Sort only the
     // actual devices and keep the real port id as the stable action target.
-    for (connected, heading) in [(true, "CONNECTED"), (false, "NOT CONNECTED")] {
+    for (connected, heading) in [
+        (true, language.t("connectedCaps")),
+        (false, language.t("notConnectedCaps")),
+    ] {
         let mut inputs: Vec<_> = state
             .inventory
             .inputs
@@ -3190,13 +3198,17 @@ fn input_settings_groups(out: &mut Scene, state: &State, assets: &Assets) {
 /// Settings > Background: neutral gallery, not an opaque blue TV-icon strip.
 /// Only the nine visible video posters are decoded by the native renderer.
 fn background_settings(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     let s = state.scroll;
     let browser = state.wallpaper_gallery_video;
     // One segmented control for the whole gallery. Its geometry is fixed so
     // switching Photos/Videos never moves the panel or changes the focus map.
     let mode = Rect::new(640., 164.8, 320., 56.);
     out.glass(mode, 28.);
-    for (i, name) in ["Photos", "Videos"].into_iter().enumerate() {
+    for (i, name) in [language.t("wallpaperPhotos"), language.t("wallpaperVideos")]
+        .into_iter()
+        .enumerate()
+    {
         let item = Rect::new(mode.x + 6. + i as f32 * 154., mode.y + 6., 148., 44.);
         let selected = browser == (i == 1);
         let focused = state.focus == Target::WallpaperTab(i);
@@ -3267,14 +3279,20 @@ fn background_settings(out: &mut Scene, state: &State, assets: &Assets) {
     // The gallery chrome is fixed. Only the grid below it participates in scroll.
     let title = Rect::new(640., 244., 700., 54.);
     out.text(
-        "Video wallpapers",
+        language.t("videoWallpapers"),
         title,
         text(44., 700, -0.025),
         WHITE,
         false,
     );
     out.text(
-        format!("{selected} of {} in rotation", catalog.len()),
+        language.format(
+            "clipsInRotation",
+            &[
+                ("selected", &selected.to_string()),
+                ("total", &catalog.len().to_string()),
+            ],
+        ),
         Rect::new(640., 300., 650., 30.),
         text(20., 500, -0.012),
         c(0xffffff, 0.70),
@@ -3284,11 +3302,11 @@ fn background_settings(out: &mut Scene, state: &State, assets: &Assets) {
     let actions = [
         (
             Target::VideoToggle,
-            if playing { "Pause" } else { "Play" },
+            language.t(if playing { "pause" } else { "play" }),
             if playing { "pause" } else { "play" },
             240.,
         ),
-        (Target::VideoShuffle, "Shuffle", "shuffle", 188.),
+        (Target::VideoShuffle, language.t("shuffle"), "shuffle", 188.),
     ];
     let mut action_x = 1312.;
     for (target, label, icon, width) in actions {
@@ -3435,9 +3453,9 @@ fn background_settings(out: &mut Scene, state: &State, assets: &Assets) {
             );
             let action = Rect::new(1590., title_y - 5., 170., 44.);
             let label = if all_selected {
-                "Clear all"
+                language.t("clearAll")
             } else {
-                "Select all"
+                language.t("selectAll")
             };
             out.shape(action, 22., c(0x343537, 0.98));
             out.border(action, 22., 1., c(0xffffff, 0.20));
@@ -3545,8 +3563,8 @@ fn greeting_settings(out: &mut Scene, state: &State, assets: &Assets) {
     let language = state.preferences.language;
     let style_value = match state.preferences.greeting_style {
         _ if !state.preferences.show_greeting => language.t("stateOff"),
-        crate::weather_phrases::GreetingStyle::Classic => "Classic",
-        crate::weather_phrases::GreetingStyle::Rude => "Rude",
+        crate::weather_phrases::GreetingStyle::Classic => language.t("greetingClassic"),
+        crate::weather_phrases::GreetingStyle::Rude => language.t("greetingRude"),
     };
     row(
         out,
@@ -3555,10 +3573,10 @@ fn greeting_settings(out: &mut Scene, state: &State, assets: &Assets) {
         Row {
             target: Target::GreetingStyle,
             rect: Rect::new(640., 164.8 - state.scroll, 1120., 90.7),
-            title: "Greeting style",
+            title: language.t("greetingStyle"),
             icon: Some("type"),
             value: Some(style_value),
-            description: Some("Classic greeting, weather-aware Rude headlines or none"),
+            description: Some(language.t("greetingStyleHint")),
             selected: false,
             chevron: true,
         },
@@ -3608,7 +3626,7 @@ fn greeting_settings(out: &mut Scene, state: &State, assets: &Assets) {
     // Clear all three greeting rows, including the 104px description cell.
     let y = tvos_settings_view::TOP + tvos_settings_view::S32 + 3. * 116. + tvos_settings_view::S32;
     out.text(
-        "RUDE PREVIEW",
+        language.t("rudePreview"),
         Rect::new(left, y, usable, 36.),
         text(25., 600, 0.025),
         c(0xffffff, 0.55),
@@ -3654,7 +3672,7 @@ fn greeting_settings(out: &mut Scene, state: &State, assets: &Assets) {
         );
     } else {
         out.text(
-            "Set a weather location to preview Rude",
+            language.t("rudePreviewHint"),
             Rect::new(left, y + 48., usable, 44.),
             text(25., 500, 0.),
             c(0xffffff, 0.73),
@@ -4014,13 +4032,13 @@ fn keyboard(out: &mut Scene, state: &State, assets: &Assets) {
     out.glass_on_scrim(panel, 27.2, 0.3);
     out.text(
         match state.keyboard_field {
-            TextField::HomeAddress => "Home Assistant server",
-            TextField::MoonlightAddress => "PC IPv4 address",
+            TextField::HomeAddress => language.t("haServerField"),
+            TextField::MoonlightAddress => language.t("pcIpv4Address"),
             TextField::Location => language.t("cityPostcode"),
             TextField::Name => language.t("greetingName"),
             TextField::InputName => language.t("inputName"),
             TextField::Apps => language.t("findApp"),
-            TextField::Library => "Find a title",
+            TextField::Library => language.t("findTitle"),
         },
         Rect::new(389., 324., 1000., 44.),
         text(37.6, 500, -0.055).leading(1.1),
@@ -4255,15 +4273,15 @@ fn smart_label(
         false,
     );
 }
-fn smart_value(e: &crate::smart_home::Entity) -> String {
+fn smart_value(e: &crate::smart_home::Entity, language: Language) -> String {
     if let (Some(n), true) = (e.brightness, e.on()) {
         return format!("{n}%");
     }
     match e.state.as_str() {
-        "unavailable" | "unknown" => "Unavailable".into(),
+        "unavailable" | "unknown" => language.t("unavailable").into(),
         _ if !e.unit.is_empty() => format!("{} {}", e.state, e.unit),
-        "on" => "On".into(),
-        "off" => "Off".into(),
+        "on" => language.t("stateOn").into(),
+        "off" => language.t("stateOff").into(),
         other => {
             let mut chars = other.chars();
             chars
@@ -4275,6 +4293,7 @@ fn smart_value(e: &crate::smart_home::Entity) -> String {
 }
 
 fn smart_home_view(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     let s = state.scroll;
     let devices = state.ha_tab(0);
     let cameras = state.ha_tab(1);
@@ -4286,19 +4305,16 @@ fn smart_home_view(out: &mut Scene, state: &State, assets: &Assets) {
         let (title, detail) = if state.ha_entities.is_empty() {
             if state.ha_online {
                 (
-                    "Loading your home…",
-                    "Devices appear as soon as Home Assistant answers.",
+                    language.t("loadingYourHome"),
+                    language.t("devicesAppearHint"),
                 )
             } else {
-                (
-                    "Can't reach Home Assistant",
-                    "Luma keeps retrying. Check that the server is on.",
-                )
+                (language.t("cantReachHa"), language.t("keepsRetryingHint"))
             }
         } else {
             (
-                "Nothing to show yet",
-                "Choose devices, cameras and scenes in Settings.",
+                language.t("nothingToShowYet"),
+                language.t("chooseDevicesHint"),
             )
         };
         out.text(
@@ -4318,7 +4334,7 @@ fn smart_home_view(out: &mut Scene, state: &State, assets: &Assets) {
         let button = Rect::new(card.x + (card.w - 320.) / 2., card.y + 236., 320., 76.);
         let ink = smart_button(out, state, button, state.focus_level(&Target::SmartConnect));
         out.text(
-            "Open Settings",
+            language.t("openSettings"),
             Rect::new(button.x, button.y + 20., button.w, 36.),
             text(25., 600, 0.),
             ink,
@@ -4348,52 +4364,65 @@ fn smart_home_view(out: &mut Scene, state: &State, assets: &Assets) {
         .find(|e| e.domain == "sensor" && matches!(e.unit.as_str(), "°C" | "°F"));
     let mut chips: Vec<(&str, String, &str)> = Vec::new();
     if !state.ha_online {
-        chips.push(("Home Assistant", "Reconnecting…".into(), "refresh"));
+        chips.push((
+            "Home Assistant",
+            language.t("reconnecting").into(),
+            "refresh",
+        ));
     }
     if let Some(e) = climate {
-        chips.push(("Climate", format!("{}{}", e.state, e.unit), "thermometer"));
+        chips.push((
+            language.t("climate"),
+            format!("{}{}", e.state, e.unit),
+            "thermometer",
+        ));
     }
     if let Some(alarm) = state
         .ha_entities
         .iter()
         .find(|e| e.domain == "alarm_control_panel" && !e.hidden)
     {
-        let value = match alarm.state.as_str() {
-            "disarmed" => "Disarmed",
-            "armed_home" => "Armed · Home",
-            "armed_away" => "Armed · Away",
-            "armed_night" => "Armed · Night",
-            "armed_vacation" => "Armed · Vacation",
-            "arming" => "Arming…",
-            "pending" => "Pending…",
-            "triggered" => "Triggered",
-            _ => "Unavailable",
-        };
-        chips.push(("Alarm", value.into(), "smart-lock"));
+        let value = language.t(match alarm.state.as_str() {
+            "disarmed" => "disarmed",
+            "armed_home" => "armedHome",
+            "armed_away" => "armedAway",
+            "armed_night" => "armedNight",
+            "armed_vacation" => "armedVacation",
+            "arming" => "arming",
+            "pending" => "alarmPending",
+            "triggered" => "triggered",
+            _ => "unavailable",
+        });
+        chips.push((language.t("alarm"), value.into(), "smart-lock"));
     }
     if !lights.is_empty() {
         chips.push((
-            "Lights",
-            format!("{} on", lights.iter().filter(|e| e.on()).count()),
+            language.t("lights"),
+            language.format(
+                "lightsOnCount",
+                &[("n", &lights.iter().filter(|e| e.on()).count().to_string())],
+            ),
             "smart-light",
         ));
     }
     if !locks.is_empty() {
         let locked = locks.iter().all(|e| e.state == "locked");
         chips.push((
-            "Security",
-            if locked { "Locked" } else { "Unlocked" }.into(),
+            language.t("security"),
+            language
+                .t(if locked { "locked" } else { "unlocked" })
+                .into(),
             "smart-lock",
         ));
     }
     if !openings.is_empty() {
         let open = openings.iter().filter(|e| e.on()).count();
         chips.push((
-            "Doors",
+            language.t("doors"),
             if open == 0 {
-                "All closed".into()
+                language.t("allClosed").into()
             } else {
-                format!("{open} open")
+                language.format("doorsOpenCount", &[("n", &open.to_string())])
             },
             "smart-door",
         ));
@@ -4492,7 +4521,7 @@ fn smart_home_view(out: &mut Scene, state: &State, assets: &Assets) {
     // Cameras: two columns across the page, picture only.
     if !cameras.is_empty() {
         let at = out.draw.len();
-        smart_heading(out, "Cameras", y);
+        smart_heading(out, language.t("cameras"), y);
         smart_enter(out, state, at, Rect::new(SMART_X, y, 0., 0.));
         y += 56.;
         let w = (SMART_W - SMART_GAP) / 2.;
@@ -4525,24 +4554,24 @@ fn smart_home_view(out: &mut Scene, state: &State, assets: &Assets) {
                     out.image(path.clone(), r, SMART_RADIUS, false);
                 }
                 out.shape(r, SMART_RADIUS, c(0x000000, 0.3));
-                smart_camera_status(out, assets, r, "Hidden", "eye-off");
+                smart_camera_status(out, assets, r, language.t("hidden"), "eye-off");
             } else if let Some(path) = state.ha_snapshots.get(&e.id) {
                 out.image(path.clone(), r, SMART_RADIUS, false);
                 if offline {
                     // Last picture stays, dimmed, with a plain label.
                     out.shape(r, SMART_RADIUS, c(0x000000, 0.55));
-                    smart_camera_status(out, assets, r, "Camera offline", "alert");
+                    smart_camera_status(out, assets, r, language.t("cameraOffline"), "alert");
                 }
             } else {
                 smart_camera_status(
                     out,
                     assets,
                     r,
-                    if offline {
-                        "Camera offline"
+                    language.t(if offline {
+                        "cameraOffline"
                     } else {
-                        "Connecting…"
-                    },
+                        "connecting"
+                    }),
                     if offline { "alert" } else { "refresh" },
                 );
             }
@@ -4557,7 +4586,7 @@ fn smart_home_view(out: &mut Scene, state: &State, assets: &Assets) {
     // Devices: four columns of glass tiles; on = accent outline, focus = accent fill.
     if !devices.is_empty() {
         let at = out.draw.len();
-        smart_heading(out, "Devices", y);
+        smart_heading(out, language.t("devices"), y);
         smart_enter(out, state, at, Rect::new(SMART_X, y, 0., 0.));
         y += 56.;
         let w = (SMART_W - 3. * SMART_GAP) / 4.;
@@ -4620,7 +4649,7 @@ fn smart_home_view(out: &mut Scene, state: &State, assets: &Assets) {
             smart_label(
                 out,
                 assets,
-                &smart_value(e),
+                &smart_value(e, language),
                 Rect::new(text_x, r.y + 70., text_w, 32.),
                 text(21., 500, 0.),
                 [ink[0], ink[1], ink[2], 0.72],
@@ -4636,6 +4665,7 @@ fn smart_home_view(out: &mut Scene, state: &State, assets: &Assets) {
 }
 
 fn smart_home_detail(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     let Some(id) = state.ha_detail.as_ref() else {
         return;
     };
@@ -4729,7 +4759,7 @@ fn smart_home_detail(out: &mut Scene, state: &State, assets: &Assets) {
             if e.on() {
                 format!("{}%", e.brightness.unwrap_or(0))
             } else {
-                "Off".into()
+                language.t("stateOff").into()
             },
             Rect::new(panel.x, y, pw, 68.),
             text(56., 700, -0.02),
@@ -4737,11 +4767,11 @@ fn smart_home_detail(out: &mut Scene, state: &State, assets: &Assets) {
             true,
         );
         y += 68.;
-        "▲▼ Brightness · OK On/Off · Back Close"
+        language.t("brightnessHint")
     } else {
         y += 32.;
         out.text(
-            smart_value(e),
+            smart_value(e, language),
             Rect::new(panel.x + 80., y, pw - 160., 56.),
             text(44., 600, -0.02),
             WHITE,
@@ -4749,11 +4779,11 @@ fn smart_home_detail(out: &mut Scene, state: &State, assets: &Assets) {
         );
         out.control(Target::SmartBrightness(0), badge, false);
         y += 56.;
-        if e.domain == "light" {
-            "OK On/Off · Back Close"
+        language.t(if e.domain == "light" {
+            "okOnOffBackClose"
         } else {
-            "Back Close"
-        }
+            "backClose"
+        })
     };
     out.text(
         hint,
@@ -4775,6 +4805,7 @@ fn smart_home_detail(out: &mut Scene, state: &State, assets: &Assets) {
 }
 /// Long-press menu of a camera: blur its tile picture, or bring it back.
 fn smart_camera_menu(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     let Some(id) = state.ha_camera_menu.as_ref() else {
         return;
     };
@@ -4783,7 +4814,7 @@ fn smart_camera_menu(out: &mut Scene, state: &State, assets: &Assets) {
         .iter()
         .find(|e| &e.id == id)
         .map(|e| e.name.as_str())
-        .unwrap_or("Camera");
+        .unwrap_or(language.t("camera"));
     let hidden = state.ha_camera_hidden(id);
     out.controls.clear();
     out.draw.push(Draw::Clip(None));
@@ -4812,18 +4843,18 @@ fn smart_camera_menu(out: &mut Scene, state: &State, assets: &Assets) {
     );
     y += 52. + 12.;
     out.text(
-        if hidden {
-            "Blurred on its tile. OK still opens it full screen."
+        language.t(if hidden {
+            "blurredHint"
         } else {
-            "Blur the picture on its tile."
-        },
+            "blurPictureHint"
+        }),
         Rect::new(panel.x + 40., y, pw - 80., 32.),
         TextStyle::new(22.).weight(500).leading(1.2),
         c(0xffffff, 0.7),
         true,
     );
     y += 32. + 40.;
-    let label = if hidden { "Show camera" } else { "Hide camera" };
+    let label = language.t(if hidden { "showCamera" } else { "hideCamera" });
     let style = text(25., 600, -0.01);
     let label_w = assets.width(label, style).ceil();
     let w = label_w + 104.;
@@ -4861,6 +4892,7 @@ fn smart_camera_menu(out: &mut Scene, state: &State, assets: &Assets) {
     out.control(Target::SmartClose, close, false);
 }
 fn smart_home_camera(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     let Some(id) = state.ha_camera.as_ref() else {
         return;
     };
@@ -4884,7 +4916,7 @@ fn smart_home_camera(out: &mut Scene, state: &State, assets: &Assets) {
                 WHITE,
             );
             out.text(
-                "Camera offline",
+                language.t("cameraOffline"),
                 Rect::new(badge.x + 60., badge.y + 18., badge.w - 80., 30.),
                 text(22., 600, 0.),
                 WHITE,
@@ -4899,14 +4931,14 @@ fn smart_home_camera(out: &mut Scene, state: &State, assets: &Assets) {
             c(0xffffff, 0.85),
         );
         out.text(
-            "Camera is offline",
+            language.t("cameraIsOffline"),
             Rect::new(340., 492., 1240., 52.),
             text(40., 600, -0.02),
             WHITE,
             true,
         );
         out.text(
-            "Check its power and Wi-Fi, or open it in Home Assistant.",
+            language.t("cameraOfflineHint"),
             Rect::new(340., 556., 1240., 34.),
             text(24., 500, 0.),
             c(0xffffff, 0.7),
@@ -4914,7 +4946,7 @@ fn smart_home_camera(out: &mut Scene, state: &State, assets: &Assets) {
         );
     } else {
         out.text(
-            "Connecting to the camera…",
+            language.t("connectingToCamera"),
             Rect::new(340., 510., 1240., 60.),
             text(34., 500, -0.02),
             c(0xffffff, 0.82),

@@ -79,43 +79,51 @@ pub(super) fn preview(
 ) {
     use SettingsPage as P;
     let prefs = &state.preferences.widgets;
+    let language = state.preferences.language;
     let first = out.draw.len();
     let (name, detail): (String, String) = match page {
         None | Some(P::Root) => (
-            "Widgets".into(),
-            "Weather, crypto, HDMI and Smart Home on Home".into(),
+            language.t("sectionWidgets").into(),
+            language.t("hintWidgets").into(),
         ),
         Some(P::Add) => {
             let (kind, size) = state.widget_add;
             (
                 format!("{} {}", kind.title(), size.label()),
                 match size {
-                    Size::Text => "One line above the blocks".into(),
+                    Size::Text => language.t("textLineHint").into(),
                     s => {
                         let free = w::ZONE_COLUMNS.saturating_sub(prefs.columns_used());
-                        format!(
-                            "{} of Home's grid · {free} of {} free",
-                            match s.columns() {
-                                1 => "1 column".to_owned(),
-                                n => format!("{n} columns"),
-                            },
-                            w::ZONE_COLUMNS
+                        let cols = match s.columns() {
+                            1 => language.t("oneColumn").to_owned(),
+                            n => language.format("nColumns", &[("n", &n.to_string())]),
+                        };
+                        language.format(
+                            "gridUsage",
+                            &[
+                                ("cols", &cols),
+                                ("free", &free.to_string()),
+                                ("total", &w::ZONE_COLUMNS.to_string()),
+                            ],
                         )
                     }
                 },
             )
         }
-        Some(P::Text) => ("Text line".into(), "Up to three short widgets".into()),
+        Some(P::Text) => (
+            language.t("textLine").into(),
+            language.t("textLineDesc").into(),
+        ),
         Some(P::Hdmi | P::HdmiInput) => (
-            "HDMI input".into(),
-            "OK on the widget switches to the input".into(),
+            language.t("hdmiInput").into(),
+            language.t("hdmiInputHint").into(),
         ),
         Some(P::Smart | P::SmartCamera | P::SmartDevices | P::SmartSensor) => (
-            "Smart Home".into(),
-            "Camera and devices from Home Assistant".into(),
+            language.t("sectionSmartHome").into(),
+            language.t("smartHomeWidgetHint").into(),
         ),
         Some(_) => (
-            "Crypto".into(),
+            language.t("crypto").into(),
             format!("{} · {}", prefs.exchange.title(), prefs.quote),
         ),
     };
@@ -162,7 +170,7 @@ pub(super) fn preview(
     let area = Rect::new(LEFT + S32, top, LEFT_W - 2. * S32, title_y - S24 - top);
     if blocks.is_empty() && line.is_empty() {
         out.text(
-            "No widgets on Home",
+            language.t("noWidgetsOnHome"),
             Rect::new(area.x, area.y + area.h / 2. - 22., area.w, 44.),
             text(29., 500, 0.),
             c(0xffffff, 0.55),
@@ -221,6 +229,7 @@ fn size_chips(out: &mut Scene, state: &State, _assets: &Assets, y: f32) {
 }
 
 pub(super) fn render(out: &mut Scene, state: &State, assets: &Assets, page: SettingsPage) {
+    let language = state.preferences.language;
     let rows = state.widget_settings_rows(page);
     let root = page == SettingsPage::Root;
     let add = page == SettingsPage::Add;
@@ -246,7 +255,7 @@ pub(super) fn render(out: &mut Scene, state: &State, assets: &Assets, page: Sett
         if root && i >= ROOT_SETTINGS_FROM {
             if i == ROOT_SETTINGS_FROM {
                 out.text(
-                    "WIDGET SETTINGS",
+                    language.t("widgetSettingsHeading"),
                     Rect::new(r.x + 32., r.y + 6., r.w - 64., 36.),
                     text(25., 600, 0.04),
                     c(0xffffff, 0.55),

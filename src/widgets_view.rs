@@ -1227,7 +1227,7 @@ fn device_tile(out: &mut Scene, state: &State, assets: &Assets, e: &Entity, r: R
         false,
     );
     out.text(
-        smart_value(e),
+        smart_value(e, state.preferences.language),
         Rect::new(r.x + 16., r.y + r.h - 14. - 28., r.w - 32., 28.),
         ts(assets, 20., 600),
         ink,
@@ -1283,7 +1283,7 @@ fn smart_block(
                 false,
             );
             out.text(
-                smart_value(e),
+                smart_value(e, state.preferences.language),
                 Rect::new(x, r.y + r.h - 22. - 28., inner, 28.),
                 ts(assets, 20., 500),
                 c(0xffffff, 0.9),
@@ -1396,7 +1396,7 @@ fn text_item(state: &State, kind: Kind) -> (Option<String>, Option<String>, Vec<
                     Ok(v) if e.unit.contains('°') || e.device_class == "temperature" => {
                         format!("{} {v:.1}°", e.name)
                     }
-                    _ => format!("{} {}", e.name, smart_value(e)),
+                    _ => format!("{} {}", e.name, smart_value(e, state.preferences.language)),
                 })
                 .unwrap_or_default();
             if !line.is_empty() {

@@ -90,6 +90,7 @@ fn row(y: f32) -> Rect {
     Rect::new(LEFT, y, ROW_W, ROW_HEIGHT)
 }
 fn summary(out: &mut Scene, state: &State, assets: &Assets, y: f32) {
+    let language = state.preferences.language;
     let r = Rect::new(LEFT, y, ROW_W, 132.);
     out.shape(r, super::tvos_settings_view::CELL_RADIUS, c(0xffffff, 0.07));
     out.text(
@@ -104,7 +105,7 @@ fn summary(out: &mut Scene, state: &State, assets: &Assets, y: f32) {
         out,
         assets,
         if address.is_empty() {
-            "Not connected"
+            language.t("notConnected")
         } else {
             address
         },
@@ -114,7 +115,7 @@ fn summary(out: &mut Scene, state: &State, assets: &Assets, y: f32) {
     );
     if !address.is_empty() {
         let online = state.ha_online;
-        let label = if online { "Connected" } else { "Offline" };
+        let label = language.t(if online { "connected" } else { "offline" });
         let style = text(25., 600, 0.);
         let w = assets.width(label, style).ceil();
         let x = r.x + r.w - S32 - w;
@@ -139,6 +140,7 @@ fn shown(state: &State, section: usize) -> String {
     format!("{} shown", state.ha_tab(section).len())
 }
 fn root(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     let y = FIRST - state.scroll;
     summary(out, state, assets, y);
     let connected = !state.preferences.smart_home.server_url.is_empty();
@@ -146,24 +148,45 @@ fn root(out: &mut Scene, state: &State, assets: &Assets) {
         vec![
             (
                 Target::SmartShowTab,
-                "Show Smart Home tab",
-                if state.preferences.smart_home.show_tab {
-                    "On"
-                } else {
-                    "Off"
-                }
-                .into(),
+                language.t("showSmartHomeTab"),
+                language
+                    .t(if state.preferences.smart_home.show_tab {
+                        "stateOn"
+                    } else {
+                        "stateOff"
+                    })
+                    .into(),
                 false,
             ),
-            (Target::SmartSection(0), "Devices", shown(state, 0), true),
-            (Target::SmartSection(1), "Cameras", shown(state, 1), true),
-            (Target::SmartSection(2), "Scenes", shown(state, 2), true),
-            (Target::SmartSignOut, "Sign out", String::new(), false),
+            (
+                Target::SmartSection(0),
+                language.t("devices"),
+                shown(state, 0),
+                true,
+            ),
+            (
+                Target::SmartSection(1),
+                language.t("cameras"),
+                shown(state, 1),
+                true,
+            ),
+            (
+                Target::SmartSection(2),
+                language.t("scenes"),
+                shown(state, 2),
+                true,
+            ),
+            (
+                Target::SmartSignOut,
+                language.t("signOut"),
+                String::new(),
+                false,
+            ),
         ]
     } else {
         vec![(
             Target::SmartConnect,
-            "Connect Home Assistant",
+            language.t("connectHomeAssistant"),
             String::new(),
             true,
         )]
@@ -184,15 +207,15 @@ fn root(out: &mut Scene, state: &State, assets: &Assets) {
         );
     }
 }
-fn entity_value(e: &crate::smart_home::Entity) -> String {
+fn entity_value(e: &crate::smart_home::Entity, language: crate::i18n::Language) -> String {
     match e.state.as_str() {
-        "unavailable" | "unknown" => "Unavailable".into(),
+        "unavailable" | "unknown" => language.t("unavailable").into(),
         _ if e.domain == "camera" || matches!(e.domain.as_str(), "scene" | "script") => {
             String::new()
         }
         _ if !e.unit.is_empty() => format!("{} {}", e.state, e.unit),
-        "on" => "On".into(),
-        "off" => "Off".into(),
+        "on" => language.t("stateOn").into(),
+        "off" => language.t("stateOff").into(),
         other => {
             let other = other.replace('_', " ");
             let mut chars = other.chars();
@@ -204,6 +227,7 @@ fn entity_value(e: &crate::smart_home::Entity) -> String {
     }
 }
 fn selected(out: &mut Scene, state: &State, assets: &Assets, section: usize) {
+    let language = state.preferences.language;
     clip(out);
     let listed = state.ha_listed(section);
     let default = state.ha_selection_is_default(section);
@@ -211,9 +235,9 @@ fn selected(out: &mut Scene, state: &State, assets: &Assets, section: usize) {
     let none = !default && !listed.iter().any(|e| state.ha_selected(section, e));
     let mut y = FIRST - state.scroll;
     for (kind, label, checked) in [
-        (0, "Recommended", default),
-        (1, "Show all", all && !listed.is_empty()),
-        (2, "Hide all", none),
+        (0, language.t("recommended"), default),
+        (1, language.t("showAll"), all && !listed.is_empty()),
+        (2, language.t("hideAll"), none),
     ] {
         cell(
             out,
@@ -236,9 +260,9 @@ fn selected(out: &mut Scene, state: &State, assets: &Assets, section: usize) {
             out,
             assets,
             if state.ha_online {
-                "Home Assistant has nothing to show here yet."
+                language.t("haNothingYet")
             } else {
-                "Home Assistant is offline."
+                language.t("haOffline")
             },
             Rect::new(LEFT + 21., y, ROW_W - 42., 40.),
             0.62,
@@ -248,7 +272,7 @@ fn selected(out: &mut Scene, state: &State, assets: &Assets, section: usize) {
     let mut room: Option<&str> = None;
     for e in listed {
         let this = if e.area.is_empty() {
-            "Other"
+            language.t("otherGroup")
         } else {
             e.area.as_str()
         };
@@ -268,7 +292,7 @@ fn selected(out: &mut Scene, state: &State, assets: &Assets, section: usize) {
             row(y),
             Row {
                 label: &e.name,
-                value: &entity_value(e),
+                value: &entity_value(e, language),
                 chevron: false,
                 checked: state.ha_selected(section, e),
             },
@@ -278,6 +302,7 @@ fn selected(out: &mut Scene, state: &State, assets: &Assets, section: usize) {
     out.draw.push(Draw::Clip(None));
 }
 fn connect(out: &mut Scene, state: &State, assets: &Assets) {
+    let language = state.preferences.language;
     clip(out);
     let mut y = FIRST - state.scroll;
     if !state.preferences.smart_home.server_url.is_empty() {
@@ -290,7 +315,7 @@ fn connect(out: &mut Scene, state: &State, assets: &Assets) {
             Target::SmartSignOut,
             row(y + 132. + S24),
             Row {
-                label: "Sign out",
+                label: language.t("signOut"),
                 value: "",
                 chevron: false,
                 checked: false,
@@ -299,14 +324,14 @@ fn connect(out: &mut Scene, state: &State, assets: &Assets) {
         out.draw.push(Draw::Clip(None));
         return;
     }
-    caption(out, "Server", y);
+    caption(out, language.t("server"), y);
     y += 46.;
     if state.ha_servers.is_empty() {
-        let label = if state.ha_discovery_since.elapsed().as_secs() >= 10 {
-            "Not found on this network. Enter the address below."
+        let label = language.t(if state.ha_discovery_since.elapsed().as_secs() >= 10 {
+            "notFoundOnNetwork"
         } else {
-            "Searching your network…"
-        };
+            "searchingNetwork"
+        });
         line(
             out,
             assets,
@@ -341,7 +366,7 @@ fn connect(out: &mut Scene, state: &State, assets: &Assets) {
         Target::SmartAddress,
         row(y),
         Row {
-            label: "Enter address",
+            label: language.t("enterAddress"),
             value: &state.ha_address_draft,
             chevron: true,
             checked: false,
@@ -350,11 +375,11 @@ fn connect(out: &mut Scene, state: &State, assets: &Assets) {
     y += PITCH + S16;
     caption(
         out,
-        if state.ha_token_qr {
-            "Use an access token"
+        language.t(if state.ha_token_qr {
+            "useAccessToken"
         } else {
-            "Sign in with your phone"
-        },
+            "signInWithPhone"
+        }),
         y,
     );
     y += 46.;
@@ -373,11 +398,11 @@ fn connect(out: &mut Scene, state: &State, assets: &Assets) {
     if modules.is_empty() {
         out.shape(qr, 18., c(0xffffff, 0.07));
         out.text(
-            if state.ha_address_draft.is_empty() {
-                "Choose a server"
+            language.t(if state.ha_address_draft.is_empty() {
+                "chooseServer"
             } else {
-                "Preparing…"
-            },
+                "preparing"
+            }),
             Rect::new(qr.x, qr.y + QR / 2. - 20., QR, 40.),
             text(25., 600, 0.),
             c(INK, 0.78),
@@ -390,15 +415,15 @@ fn connect(out: &mut Scene, state: &State, assets: &Assets) {
     let text_w = card.x + card.w - S32 - text_x;
     let steps: [&str; 3] = if state.ha_token_qr {
         [
-            "1. Scan with your phone camera",
-            "2. Paste a long-lived access token",
-            "3. Luma connects by itself",
+            language.t("haStepScan"),
+            language.t("haStepToken"),
+            language.t("haStepConnects"),
         ]
     } else {
         [
-            "1. Scan with your phone camera",
-            "2. Sign in to Home Assistant",
-            "3. Luma connects by itself",
+            language.t("haStepScan"),
+            language.t("haStepSignIn"),
+            language.t("haStepConnects"),
         ]
     };
     for (i, step) in steps.iter().enumerate() {
@@ -428,11 +453,11 @@ fn connect(out: &mut Scene, state: &State, assets: &Assets) {
         Target::SmartFallback,
         Rect::new(LEFT, y, half, ROW_HEIGHT),
         Row {
-            label: if state.ha_token_qr {
-                "Sign in instead"
+            label: language.t(if state.ha_token_qr {
+                "signInInstead"
             } else {
-                "Use a token"
-            },
+                "useToken"
+            }),
             value: "",
             chevron: false,
             checked: false,
@@ -445,7 +470,7 @@ fn connect(out: &mut Scene, state: &State, assets: &Assets) {
         Target::SmartRetry,
         Rect::new(LEFT + half + S16, y, half, ROW_HEIGHT),
         Row {
-            label: "New QR code",
+            label: language.t("newQrCode"),
             value: "",
             chevron: false,
             checked: false,

@@ -813,7 +813,7 @@
     "es": "Favorita",
     "zh": "收藏",
     "pt": "Favorito",
-    "fr": "Favorite"
+    "fr": "Favori"
   },
   "tvSettings": {
     "en": "TV settings",
@@ -1270,5 +1270,1629 @@
     "zh": "Luma 会自动重试。",
     "pt": "A Luma vai tentar de novo sozinha.",
     "fr": "Luma réessaiera automatiquement."
+  },
+  "sectionWallpaper": {
+    "en": "Wallpaper",
+    "de": "Hintergrund",
+    "es": "Fondo",
+    "zh": "壁纸",
+    "pt": "Papel de parede",
+    "fr": "Fond d’écran"
+  },
+  "sectionWidgets": {
+    "en": "Widgets",
+    "de": "Widgets",
+    "es": "Widgets",
+    "zh": "小组件",
+    "pt": "Widgets",
+    "fr": "Widgets"
+  },
+  "sectionSmartHome": {
+    "en": "Smart Home",
+    "de": "Smart Home",
+    "es": "Casa inteligente",
+    "zh": "智能家居",
+    "pt": "Casa inteligente",
+    "fr": "Maison connectée"
+  },
+  "sectionAppearance": {
+    "en": "Appearance",
+    "de": "Darstellung",
+    "es": "Apariencia",
+    "zh": "外观",
+    "pt": "Aparência",
+    "fr": "Apparence"
+  },
+  "sectionStacks": {
+    "en": "Stacks",
+    "de": "Reihen",
+    "es": "Filas",
+    "zh": "媒体行",
+    "pt": "Fileiras",
+    "fr": "Rangées"
+  },
+  "hintGeneral": {
+    "en": "Language, clock and motion",
+    "de": "Sprache, Uhr und Bewegung",
+    "es": "Idioma, reloj y movimiento",
+    "zh": "语言、时钟和动效",
+    "pt": "Idioma, relógio e animações",
+    "fr": "Langue, horloge et animations"
+  },
+  "hintWallpaper": {
+    "en": "Video wallpaper collection",
+    "de": "Video-Hintergrundsammlung",
+    "es": "Colección de fondos de vídeo",
+    "zh": "视频壁纸合集",
+    "pt": "Coleção de papéis de parede em vídeo",
+    "fr": "Collection de fonds vidéo"
+  },
+  "hintWidgets": {
+    "en": "Weather, crypto, HDMI and Smart Home on Home",
+    "de": "Wetter, Krypto, HDMI und Smart Home auf Start",
+    "es": "Tiempo, cripto, HDMI y casa inteligente en Inicio",
+    "zh": "主页上的天气、加密货币、HDMI 和智能家居",
+    "pt": "Clima, cripto, HDMI e casa inteligente no Início",
+    "fr": "Météo, crypto, HDMI et maison connectée sur l’accueil"
+  },
+  "hintInputs": {
+    "en": "Connected HDMI devices",
+    "de": "Angeschlossene HDMI-Geräte",
+    "es": "Dispositivos HDMI conectados",
+    "zh": "已连接的 HDMI 设备",
+    "pt": "Dispositivos HDMI conectados",
+    "fr": "Appareils HDMI connectés"
+  },
+  "hintSmartHome": {
+    "en": "Home Assistant devices",
+    "de": "Home Assistant-Geräte",
+    "es": "Dispositivos de Home Assistant",
+    "zh": "Home Assistant 设备",
+    "pt": "Dispositivos do Home Assistant",
+    "fr": "Appareils Home Assistant"
+  },
+  "hintSystem": {
+    "en": "Device and launcher controls",
+    "de": "Geräte- und Launcher-Einstellungen",
+    "es": "Controles del dispositivo y del launcher",
+    "zh": "设备与启动器控制",
+    "pt": "Controles do dispositivo e do launcher",
+    "fr": "Réglages de l’appareil et du launcher"
+  },
+  "hintAppearance": {
+    "en": "Accent color and highlights",
+    "de": "Akzentfarbe und Hervorhebungen",
+    "es": "Color de acento y resaltados",
+    "zh": "强调色与高亮",
+    "pt": "Cor de destaque e realces",
+    "fr": "Couleur d’accent et surbrillances"
+  },
+  "hintStacks": {
+    "en": "Rows of media on Home",
+    "de": "Medienreihen auf Start",
+    "es": "Filas de contenido en Inicio",
+    "zh": "主页上的媒体行",
+    "pt": "Fileiras de mídia no Início",
+    "fr": "Rangées de contenus sur l’accueil"
+  },
+  "detailGeneral": {
+    "en": "Personalize Luma",
+    "de": "Luma anpassen",
+    "es": "Personaliza Luma",
+    "zh": "个性化 Luma",
+    "pt": "Personalize o Luma",
+    "fr": "Personnaliser Luma"
+  },
+  "detailWeather": {
+    "en": "Local conditions on Home",
+    "de": "Lokales Wetter auf Start",
+    "es": "El tiempo local en Inicio",
+    "zh": "主页上的本地天气",
+    "pt": "Condições locais no Início",
+    "fr": "Météo locale sur l’accueil"
+  },
+  "detailInputs": {
+    "en": "Manage connected devices",
+    "de": "Angeschlossene Geräte verwalten",
+    "es": "Gestiona los dispositivos conectados",
+    "zh": "管理已连接的设备",
+    "pt": "Gerenciar dispositivos conectados",
+    "fr": "Gérer les appareils connectés"
+  },
+  "detailSystemRoot": {
+    "en": "Launcher and root features",
+    "de": "Launcher- und Root-Funktionen",
+    "es": "Launcher y funciones root",
+    "zh": "启动器与 root 功能",
+    "pt": "Launcher e recursos root",
+    "fr": "Launcher et fonctions root"
+  },
+  "wallpaperType": {
+    "en": "Type",
+    "de": "Art",
+    "es": "Tipo",
+    "zh": "类型",
+    "pt": "Tipo",
+    "fr": "Type"
+  },
+  "wallpaperPhoto": {
+    "en": "Photo",
+    "de": "Foto",
+    "es": "Foto",
+    "zh": "照片",
+    "pt": "Foto",
+    "fr": "Photo"
+  },
+  "wallpaperVideo": {
+    "en": "Video",
+    "de": "Video",
+    "es": "Vídeo",
+    "zh": "视频",
+    "pt": "Vídeo",
+    "fr": "Vidéo"
+  },
+  "wallpaperVideos": {
+    "en": "Videos",
+    "de": "Videos",
+    "es": "Vídeos",
+    "zh": "视频",
+    "pt": "Vídeos",
+    "fr": "Vidéos"
+  },
+  "wallpaperPhotos": {
+    "en": "Photos",
+    "de": "Fotos",
+    "es": "Fotos",
+    "zh": "照片",
+    "pt": "Fotos",
+    "fr": "Photos"
+  },
+  "shuffle": {
+    "en": "Shuffle",
+    "de": "Zufall",
+    "es": "Aleatorio",
+    "zh": "随机播放",
+    "pt": "Aleatório",
+    "fr": "Aléatoire"
+  },
+  "playNextClip": {
+    "en": "Play Next Clip",
+    "de": "Nächsten Clip abspielen",
+    "es": "Reproducir siguiente clip",
+    "zh": "播放下一段",
+    "pt": "Reproduzir próximo clipe",
+    "fr": "Lire le clip suivant"
+  },
+  "onlySelectedClips": {
+    "en": "Only selected clips play.",
+    "de": "Es laufen nur ausgewählte Clips.",
+    "es": "Solo se reproducen los clips seleccionados.",
+    "zh": "仅播放已选择的片段。",
+    "pt": "Só os clipes selecionados são reproduzidos.",
+    "fr": "Seuls les clips sélectionnés sont lus."
+  },
+  "chooseWallpaperSource": {
+    "en": "Choose wallpaper source",
+    "de": "Hintergrundquelle wählen",
+    "es": "Elige la fuente del fondo",
+    "zh": "选择壁纸来源",
+    "pt": "Escolha a fonte do papel de parede",
+    "fr": "Choisir la source du fond"
+  },
+  "chooseClips": {
+    "en": "Choose whole sources, single categories or individual clips.",
+    "de": "Ganze Quellen, einzelne Kategorien oder einzelne Clips wählen.",
+    "es": "Elige fuentes completas, categorías sueltas o clips concretos.",
+    "zh": "可选择整个来源、单个分类或单段视频。",
+    "pt": "Escolha fontes inteiras, categorias avulsas ou clipes individuais.",
+    "fr": "Choisissez des sources entières, des catégories ou des clips isolés."
+  },
+  "videoWallpapers": {
+    "en": "Video wallpapers",
+    "de": "Video-Hintergründe",
+    "es": "Fondos de vídeo",
+    "zh": "视频壁纸",
+    "pt": "Papéis de parede em vídeo",
+    "fr": "Fonds d’écran vidéo"
+  },
+  "collection": {
+    "en": "Collection",
+    "de": "Sammlung",
+    "es": "Colección",
+    "zh": "合集",
+    "pt": "Coleção",
+    "fr": "Collection"
+  },
+  "headingFont": {
+    "en": "Heading font",
+    "de": "Überschriftenschrift",
+    "es": "Fuente de títulos",
+    "zh": "标题字体",
+    "pt": "Fonte dos títulos",
+    "fr": "Police des titres"
+  },
+  "textFont": {
+    "en": "Text font",
+    "de": "Textschrift",
+    "es": "Fuente del texto",
+    "zh": "正文字体",
+    "pt": "Fonte do texto",
+    "fr": "Police du texte"
+  },
+  "headingSize": {
+    "en": "Heading size",
+    "de": "Überschriftengröße",
+    "es": "Tamaño de títulos",
+    "zh": "标题字号",
+    "pt": "Tamanho dos títulos",
+    "fr": "Taille des titres"
+  },
+  "textSize": {
+    "en": "Text size",
+    "de": "Textgröße",
+    "es": "Tamaño del texto",
+    "zh": "正文字号",
+    "pt": "Tamanho do texto",
+    "fr": "Taille du texte"
+  },
+  "headlineSize": {
+    "en": "Headline size",
+    "de": "Schlagzeilengröße",
+    "es": "Tamaño del titular",
+    "zh": "大标题字号",
+    "pt": "Tamanho da manchete",
+    "fr": "Taille du titre principal"
+  },
+  "subtitleSize": {
+    "en": "Subtitle size",
+    "de": "Untertitelgröße",
+    "es": "Tamaño del subtítulo",
+    "zh": "副标题字号",
+    "pt": "Tamanho do subtítulo",
+    "fr": "Taille du sous-titre"
+  },
+  "uiResolution": {
+    "en": "UI resolution",
+    "de": "UI-Auflösung",
+    "es": "Resolución de la interfaz",
+    "zh": "界面分辨率",
+    "pt": "Resolução da interface",
+    "fr": "Résolution de l’interface"
+  },
+  "navigationSounds": {
+    "en": "Navigation sounds",
+    "de": "Navigationstöne",
+    "es": "Sonidos de navegación",
+    "zh": "导航音效",
+    "pt": "Sons de navegação",
+    "fr": "Sons de navigation"
+  },
+  "screensaver": {
+    "en": "Screensaver",
+    "de": "Bildschirmschoner",
+    "es": "Salvapantallas",
+    "zh": "屏幕保护",
+    "pt": "Protetor de tela",
+    "fr": "Économiseur d’écran"
+  },
+  "colorHeading": {
+    "en": "COLOR",
+    "de": "FARBE",
+    "es": "COLOR",
+    "zh": "颜色",
+    "pt": "COR",
+    "fr": "COULEUR"
+  },
+  "gradientHeading": {
+    "en": "GRADIENT",
+    "de": "VERLAUF",
+    "es": "DEGRADADO",
+    "zh": "渐变",
+    "pt": "GRADIENTE",
+    "fr": "DÉGRADÉ"
+  },
+  "useAccentForHeading": {
+    "en": "USE ACCENT FOR",
+    "de": "AKZENT VERWENDEN FÜR",
+    "es": "USAR EL ACENTO EN",
+    "zh": "强调色用于",
+    "pt": "USAR O DESTAQUE EM",
+    "fr": "UTILISER L’ACCENT POUR"
+  },
+  "accentColor": {
+    "en": "Color",
+    "de": "Farbe",
+    "es": "Color",
+    "zh": "颜色",
+    "pt": "Cor",
+    "fr": "Couleur"
+  },
+  "accentGradient": {
+    "en": "Gradient",
+    "de": "Verlauf",
+    "es": "Degradado",
+    "zh": "渐变",
+    "pt": "Gradiente",
+    "fr": "Dégradé"
+  },
+  "focusRing": {
+    "en": "Focus ring",
+    "de": "Fokusrahmen",
+    "es": "Marco de foco",
+    "zh": "焦点框",
+    "pt": "Anel de foco",
+    "fr": "Cadre de sélection"
+  },
+  "accentNavigation": {
+    "en": "Navigation",
+    "de": "Navigation",
+    "es": "Navegación",
+    "zh": "导航",
+    "pt": "Navegação",
+    "fr": "Navigation"
+  },
+  "headlineWord": {
+    "en": "Headline word",
+    "de": "Schlagzeilenwort",
+    "es": "Palabra del titular",
+    "zh": "标题关键词",
+    "pt": "Palavra da manchete",
+    "fr": "Mot du titre"
+  },
+  "noUiHighlights": {
+    "en": "No UI highlights",
+    "de": "Keine UI-Hervorhebungen",
+    "es": "Sin resaltados en la interfaz",
+    "zh": "界面无高亮",
+    "pt": "Sem realces na interface",
+    "fr": "Aucune surbrillance"
+  },
+  "fontPreviewHeading": {
+    "en": "Good Evening",
+    "de": "Guten Abend",
+    "es": "Buenas noches",
+    "zh": "晚上好",
+    "pt": "Boa noite",
+    "fr": "Bonsoir"
+  },
+  "fontPreviewBody": {
+    "en": "A beautiful day on your television",
+    "de": "Ein schöner Tag auf deinem Fernseher",
+    "es": "Un día precioso en tu televisor",
+    "zh": "电视上的美好一天",
+    "pt": "Um belo dia na sua televisão",
+    "fr": "Une belle journée sur votre téléviseur"
+  },
+  "stacksPageHint": {
+    "en": "Rows under Favorites, top to bottom",
+    "de": "Reihen unter Favoriten, von oben nach unten",
+    "es": "Filas bajo Favoritos, de arriba abajo",
+    "zh": "收藏下方的行，从上到下",
+    "pt": "Fileiras abaixo de Favoritos, de cima para baixo",
+    "fr": "Rangées sous Favoris, de haut en bas"
+  },
+  "addStack": {
+    "en": "Add Stack",
+    "de": "Reihe hinzufügen",
+    "es": "Añadir fila",
+    "zh": "添加媒体行",
+    "pt": "Adicionar fileira",
+    "fr": "Ajouter une rangée"
+  },
+  "chooseStackSource": {
+    "en": "Choose where the row comes from",
+    "de": "Quelle der Reihe wählen",
+    "es": "Elige de dónde sale la fila",
+    "zh": "选择该行的来源",
+    "pt": "Escolha de onde vem a fileira",
+    "fr": "Choisir la source de la rangée"
+  },
+  "soon": {
+    "en": "Soon",
+    "de": "Bald",
+    "es": "Pronto",
+    "zh": "敬请期待",
+    "pt": "Em breve",
+    "fr": "Bientôt"
+  },
+  "stackRow": {
+    "en": "Row",
+    "de": "Reihe",
+    "es": "Fila",
+    "zh": "媒体行",
+    "pt": "Fileira",
+    "fr": "Rangée"
+  },
+  "stackCategory": {
+    "en": "Category",
+    "de": "Kategorie",
+    "es": "Categoría",
+    "zh": "分类",
+    "pt": "Categoria",
+    "fr": "Catégorie"
+  },
+  "cardShape": {
+    "en": "Card shape",
+    "de": "Kartenform",
+    "es": "Forma de la tarjeta",
+    "zh": "卡片形状",
+    "pt": "Formato do card",
+    "fr": "Forme des cartes"
+  },
+  "moveUp": {
+    "en": "Move up",
+    "de": "Nach oben",
+    "es": "Subir",
+    "zh": "上移",
+    "pt": "Mover para cima",
+    "fr": "Monter"
+  },
+  "moveDown": {
+    "en": "Move down",
+    "de": "Nach unten",
+    "es": "Bajar",
+    "zh": "下移",
+    "pt": "Mover para baixo",
+    "fr": "Descendre"
+  },
+  "positionTop": {
+    "en": "Top",
+    "de": "Oben",
+    "es": "Arriba",
+    "zh": "顶部",
+    "pt": "Topo",
+    "fr": "En haut"
+  },
+  "positionBottom": {
+    "en": "Bottom",
+    "de": "Unten",
+    "es": "Abajo",
+    "zh": "底部",
+    "pt": "Base",
+    "fr": "En bas"
+  },
+  "remove": {
+    "en": "Remove",
+    "de": "Entfernen",
+    "es": "Quitar",
+    "zh": "移除",
+    "pt": "Remover",
+    "fr": "Retirer"
+  },
+  "signOut": {
+    "en": "Sign out",
+    "de": "Abmelden",
+    "es": "Cerrar sesión",
+    "zh": "退出登录",
+    "pt": "Sair",
+    "fr": "Se déconnecter"
+  },
+  "unpairLuma": {
+    "en": "Unpair Luma",
+    "de": "Luma entkoppeln",
+    "es": "Desvincular Luma",
+    "zh": "取消配对 Luma",
+    "pt": "Desparear o Luma",
+    "fr": "Dissocier Luma"
+  },
+  "deleteLumaCredentials": {
+    "en": "Delete Luma credentials",
+    "de": "Luma-Zugangsdaten löschen",
+    "es": "Eliminar las credenciales de Luma",
+    "zh": "删除 Luma 凭据",
+    "pt": "Excluir as credenciais do Luma",
+    "fr": "Supprimer les identifiants Luma"
+  },
+  "selectAllCaps": {
+    "en": "Select All",
+    "de": "Alle auswählen",
+    "es": "Seleccionar todo",
+    "zh": "全选",
+    "pt": "Selecionar tudo",
+    "fr": "Tout sélectionner"
+  },
+  "deselectAll": {
+    "en": "Deselect All",
+    "de": "Auswahl aufheben",
+    "es": "Deseleccionar todo",
+    "zh": "取消全选",
+    "pt": "Desmarcar tudo",
+    "fr": "Tout désélectionner"
+  },
+  "selectAll": {
+    "en": "Select all",
+    "de": "Alle auswählen",
+    "es": "Seleccionar todo",
+    "zh": "全选",
+    "pt": "Selecionar tudo",
+    "fr": "Tout sélectionner"
+  },
+  "clearAll": {
+    "en": "Clear all",
+    "de": "Alle entfernen",
+    "es": "Borrar todo",
+    "zh": "全部清除",
+    "pt": "Limpar tudo",
+    "fr": "Tout effacer"
+  },
+  "findSunshinePc": {
+    "en": "Find a Sunshine PC on your network",
+    "de": "Sunshine-PC im Netzwerk suchen",
+    "es": "Busca un PC con Sunshine en tu red",
+    "zh": "在网络中查找 Sunshine 电脑",
+    "pt": "Encontre um PC com Sunshine na sua rede",
+    "fr": "Trouver un PC Sunshine sur votre réseau"
+  },
+  "enterIpAddress": {
+    "en": "Enter IP address",
+    "de": "IP-Adresse eingeben",
+    "es": "Introduce la dirección IP",
+    "zh": "输入 IP 地址",
+    "pt": "Digite o endereço IP",
+    "fr": "Saisir l’adresse IP"
+  },
+  "manualEntry": {
+    "en": "Manual entry",
+    "de": "Manuelle Eingabe",
+    "es": "Introducción manual",
+    "zh": "手动输入",
+    "pt": "Entrada manual",
+    "fr": "Saisie manuelle"
+  },
+  "searchAgain": {
+    "en": "Search again",
+    "de": "Erneut suchen",
+    "es": "Buscar otra vez",
+    "zh": "重新搜索",
+    "pt": "Buscar de novo",
+    "fr": "Rechercher à nouveau"
+  },
+  "scanLocalNetwork": {
+    "en": "Scan local network",
+    "de": "Lokales Netzwerk scannen",
+    "es": "Escanear la red local",
+    "zh": "扫描本地网络",
+    "pt": "Varrer a rede local",
+    "fr": "Analyser le réseau local"
+  },
+  "beforeYouPair": {
+    "en": "BEFORE YOU PAIR",
+    "de": "VOR DEM KOPPELN",
+    "es": "ANTES DE VINCULAR",
+    "zh": "配对之前",
+    "pt": "ANTES DE PAREAR",
+    "fr": "AVANT L’APPAIRAGE"
+  },
+  "pairsSeparately": {
+    "en": "Luma pairs separately from the Moonlight app",
+    "de": "Luma koppelt getrennt von der Moonlight-App",
+    "es": "Luma se vincula aparte de la app Moonlight",
+    "zh": "Luma 与 Moonlight 应用分别配对",
+    "pt": "O Luma pareia separadamente do app Moonlight",
+    "fr": "Luma s’appaire indépendamment de l’app Moonlight"
+  },
+  "enterPinInSunshine": {
+    "en": "Enter this PIN in Sunshine",
+    "de": "Diese PIN in Sunshine eingeben",
+    "es": "Introduce este PIN en Sunshine",
+    "zh": "在 Sunshine 中输入此 PIN",
+    "pt": "Digite este PIN no Sunshine",
+    "fr": "Saisissez ce code PIN dans Sunshine"
+  },
+  "pairingFailed": {
+    "en": "Pairing failed",
+    "de": "Koppeln fehlgeschlagen",
+    "es": "No se pudo vincular",
+    "zh": "配对失败",
+    "pt": "Falha no pareamento",
+    "fr": "Échec de l’appairage"
+  },
+  "connecting": {
+    "en": "Connecting…",
+    "de": "Verbinden…",
+    "es": "Conectando…",
+    "zh": "正在连接…",
+    "pt": "Conectando…",
+    "fr": "Connexion…"
+  },
+  "waitingForPin": {
+    "en": "Waiting for the PIN…",
+    "de": "Warte auf die PIN…",
+    "es": "Esperando el PIN…",
+    "zh": "等待 PIN…",
+    "pt": "Aguardando o PIN…",
+    "fr": "En attente du code PIN…"
+  },
+  "cancel": {
+    "en": "Cancel",
+    "de": "Abbrechen",
+    "es": "Cancelar",
+    "zh": "取消",
+    "pt": "Cancelar",
+    "fr": "Annuler"
+  },
+  "yourPc": {
+    "en": "your PC",
+    "de": "deinem PC",
+    "es": "tu PC",
+    "zh": "你的电脑",
+    "pt": "seu PC",
+    "fr": "votre PC"
+  },
+  "pairWith": {
+    "en": "Pair with {name}",
+    "de": "Mit {name} koppeln",
+    "es": "Vincular con {name}",
+    "zh": "与 {name} 配对",
+    "pt": "Parear com {name}",
+    "fr": "Appairer avec {name}"
+  },
+  "pairedWith": {
+    "en": "Paired with {name}",
+    "de": "Mit {name} gekoppelt",
+    "es": "Vinculado con {name}",
+    "zh": "已与 {name} 配对",
+    "pt": "Pareado com {name}",
+    "fr": "Appairé avec {name}"
+  },
+  "lookingForServer": {
+    "en": "Looking for your server",
+    "de": "Suche deinen Server",
+    "es": "Buscando tu servidor",
+    "zh": "正在查找你的服务器",
+    "pt": "Procurando seu servidor",
+    "fr": "Recherche de votre serveur"
+  },
+  "enterAddressWithPhone": {
+    "en": "Enter address with your phone",
+    "de": "Adresse mit dem Handy eingeben",
+    "es": "Introduce la dirección con el móvil",
+    "zh": "用手机输入地址",
+    "pt": "Digite o endereço pelo celular",
+    "fr": "Saisir l’adresse avec votre téléphone"
+  },
+  "newCode": {
+    "en": "New code",
+    "de": "Neuer Code",
+    "es": "Código nuevo",
+    "zh": "新代码",
+    "pt": "Novo código",
+    "fr": "Nouveau code"
+  },
+  "scanWithPhone": {
+    "en": "Scan with your phone",
+    "de": "Mit dem Handy scannen",
+    "es": "Escanea con el móvil",
+    "zh": "用手机扫描",
+    "pt": "Escaneie com o celular",
+    "fr": "Scannez avec votre téléphone"
+  },
+  "codeFilledIn": {
+    "en": "The code is filled in for you",
+    "de": "Der Code wird für dich eingetragen",
+    "es": "El código se rellena solo",
+    "zh": "代码会自动填好",
+    "pt": "O código é preenchido para você",
+    "fr": "Le code est rempli pour vous"
+  },
+  "goToPlexLink": {
+    "en": "Go to plex.tv/link and enter",
+    "de": "Gehe zu plex.tv/link und gib ein",
+    "es": "Ve a plex.tv/link e introduce",
+    "zh": "前往 plex.tv/link 并输入",
+    "pt": "Acesse plex.tv/link e digite",
+    "fr": "Allez sur plex.tv/link et saisissez"
+  },
+  "textLine": {
+    "en": "Text line",
+    "de": "Textzeile",
+    "es": "Línea de texto",
+    "zh": "文字行",
+    "pt": "Linha de texto",
+    "fr": "Ligne de texte"
+  },
+  "textLineHint": {
+    "en": "One line above the blocks",
+    "de": "Eine Zeile über den Blöcken",
+    "es": "Una línea encima de los bloques",
+    "zh": "位于方块上方的一行",
+    "pt": "Uma linha acima dos blocos",
+    "fr": "Une ligne au-dessus des blocs"
+  },
+  "textLineDesc": {
+    "en": "Up to three short widgets",
+    "de": "Bis zu drei kurze Widgets",
+    "es": "Hasta tres widgets cortos",
+    "zh": "最多三个短小组件",
+    "pt": "Até três widgets curtos",
+    "fr": "Jusqu’à trois widgets courts"
+  },
+  "hdmiInput": {
+    "en": "HDMI input",
+    "de": "HDMI-Eingang",
+    "es": "Entrada HDMI",
+    "zh": "HDMI 输入",
+    "pt": "Entrada HDMI",
+    "fr": "Entrée HDMI"
+  },
+  "hdmiInputHint": {
+    "en": "OK on the widget switches to the input",
+    "de": "OK auf dem Widget wechselt zum Eingang",
+    "es": "OK en el widget cambia a la entrada",
+    "zh": "在小组件上按 OK 可切换到该输入源",
+    "pt": "OK no widget muda para a entrada",
+    "fr": "OK sur le widget bascule vers l’entrée"
+  },
+  "smartHomeWidgetHint": {
+    "en": "Camera and devices from Home Assistant",
+    "de": "Kamera und Geräte aus Home Assistant",
+    "es": "Cámara y dispositivos de Home Assistant",
+    "zh": "来自 Home Assistant 的摄像头和设备",
+    "pt": "Câmera e dispositivos do Home Assistant",
+    "fr": "Caméra et appareils Home Assistant"
+  },
+  "crypto": {
+    "en": "Crypto",
+    "de": "Krypto",
+    "es": "Cripto",
+    "zh": "加密货币",
+    "pt": "Cripto",
+    "fr": "Crypto"
+  },
+  "noWidgetsOnHome": {
+    "en": "No widgets on Home",
+    "de": "Keine Widgets auf Start",
+    "es": "Sin widgets en Inicio",
+    "zh": "主页上没有小组件",
+    "pt": "Nenhum widget no Início",
+    "fr": "Aucun widget sur l’accueil"
+  },
+  "widgetSettingsHeading": {
+    "en": "WIDGET SETTINGS",
+    "de": "WIDGET-EINSTELLUNGEN",
+    "es": "AJUSTES DEL WIDGET",
+    "zh": "小组件设置",
+    "pt": "AJUSTES DO WIDGET",
+    "fr": "RÉGLAGES DU WIDGET"
+  },
+  "notConnected": {
+    "en": "Not connected",
+    "de": "Nicht verbunden",
+    "es": "Sin conexión",
+    "zh": "未连接",
+    "pt": "Não conectado",
+    "fr": "Non connecté"
+  },
+  "offline": {
+    "en": "Offline",
+    "de": "Offline",
+    "es": "Sin conexión",
+    "zh": "离线",
+    "pt": "Offline",
+    "fr": "Hors ligne"
+  },
+  "showSmartHomeTab": {
+    "en": "Show Smart Home tab",
+    "de": "Smart-Home-Tab anzeigen",
+    "es": "Mostrar la pestaña Casa inteligente",
+    "zh": "显示智能家居标签",
+    "pt": "Mostrar a aba Casa inteligente",
+    "fr": "Afficher l’onglet Maison connectée"
+  },
+  "devices": {
+    "en": "Devices",
+    "de": "Geräte",
+    "es": "Dispositivos",
+    "zh": "设备",
+    "pt": "Dispositivos",
+    "fr": "Appareils"
+  },
+  "cameras": {
+    "en": "Cameras",
+    "de": "Kameras",
+    "es": "Cámaras",
+    "zh": "摄像头",
+    "pt": "Câmeras",
+    "fr": "Caméras"
+  },
+  "scenes": {
+    "en": "Scenes",
+    "de": "Szenen",
+    "es": "Escenas",
+    "zh": "场景",
+    "pt": "Cenas",
+    "fr": "Scènes"
+  },
+  "connectHomeAssistant": {
+    "en": "Connect Home Assistant",
+    "de": "Home Assistant verbinden",
+    "es": "Conectar Home Assistant",
+    "zh": "连接 Home Assistant",
+    "pt": "Conectar o Home Assistant",
+    "fr": "Connecter Home Assistant"
+  },
+  "unavailable": {
+    "en": "Unavailable",
+    "de": "Nicht verfügbar",
+    "es": "No disponible",
+    "zh": "不可用",
+    "pt": "Indisponível",
+    "fr": "Indisponible"
+  },
+  "recommended": {
+    "en": "Recommended",
+    "de": "Empfohlen",
+    "es": "Recomendado",
+    "zh": "推荐",
+    "pt": "Recomendado",
+    "fr": "Recommandé"
+  },
+  "showAll": {
+    "en": "Show all",
+    "de": "Alle anzeigen",
+    "es": "Mostrar todo",
+    "zh": "全部显示",
+    "pt": "Mostrar tudo",
+    "fr": "Tout afficher"
+  },
+  "hideAll": {
+    "en": "Hide all",
+    "de": "Alle ausblenden",
+    "es": "Ocultar todo",
+    "zh": "全部隐藏",
+    "pt": "Ocultar tudo",
+    "fr": "Tout masquer"
+  },
+  "haNothingYet": {
+    "en": "Home Assistant has nothing to show here yet.",
+    "de": "Home Assistant hat hier noch nichts zu zeigen.",
+    "es": "Home Assistant todavía no tiene nada que mostrar aquí.",
+    "zh": "Home Assistant 这里还没有内容。",
+    "pt": "O Home Assistant ainda não tem nada para mostrar aqui.",
+    "fr": "Home Assistant n’a encore rien à afficher ici."
+  },
+  "haOffline": {
+    "en": "Home Assistant is offline.",
+    "de": "Home Assistant ist offline.",
+    "es": "Home Assistant está sin conexión.",
+    "zh": "Home Assistant 已离线。",
+    "pt": "O Home Assistant está offline.",
+    "fr": "Home Assistant est hors ligne."
+  },
+  "otherGroup": {
+    "en": "Other",
+    "de": "Sonstiges",
+    "es": "Otros",
+    "zh": "其他",
+    "pt": "Outros",
+    "fr": "Autres"
+  },
+  "server": {
+    "en": "Server",
+    "de": "Server",
+    "es": "Servidor",
+    "zh": "服务器",
+    "pt": "Servidor",
+    "fr": "Serveur"
+  },
+  "searchingNetwork": {
+    "en": "Searching your network…",
+    "de": "Netzwerk wird durchsucht…",
+    "es": "Buscando en tu red…",
+    "zh": "正在搜索网络…",
+    "pt": "Procurando na sua rede…",
+    "fr": "Recherche sur votre réseau…"
+  },
+  "notFoundOnNetwork": {
+    "en": "Not found on this network. Enter the address below.",
+    "de": "In diesem Netzwerk nicht gefunden. Adresse unten eingeben.",
+    "es": "No se encontró en esta red. Introduce la dirección abajo.",
+    "zh": "在此网络中未找到。请在下方输入地址。",
+    "pt": "Não encontrado nesta rede. Digite o endereço abaixo.",
+    "fr": "Introuvable sur ce réseau. Saisissez l’adresse ci-dessous."
+  },
+  "enterAddress": {
+    "en": "Enter address",
+    "de": "Adresse eingeben",
+    "es": "Introduce la dirección",
+    "zh": "输入地址",
+    "pt": "Digite o endereço",
+    "fr": "Saisir l’adresse"
+  },
+  "useAccessToken": {
+    "en": "Use an access token",
+    "de": "Zugriffstoken verwenden",
+    "es": "Usar un token de acceso",
+    "zh": "使用访问令牌",
+    "pt": "Usar um token de acesso",
+    "fr": "Utiliser un jeton d’accès"
+  },
+  "signInWithPhone": {
+    "en": "Sign in with your phone",
+    "de": "Mit dem Handy anmelden",
+    "es": "Inicia sesión con el móvil",
+    "zh": "用手机登录",
+    "pt": "Entrar pelo celular",
+    "fr": "Se connecter avec son téléphone"
+  },
+  "chooseServer": {
+    "en": "Choose a server",
+    "de": "Server wählen",
+    "es": "Elige un servidor",
+    "zh": "选择服务器",
+    "pt": "Escolha um servidor",
+    "fr": "Choisir un serveur"
+  },
+  "preparing": {
+    "en": "Preparing…",
+    "de": "Wird vorbereitet…",
+    "es": "Preparando…",
+    "zh": "正在准备…",
+    "pt": "Preparando…",
+    "fr": "Préparation…"
+  },
+  "signInInstead": {
+    "en": "Sign in instead",
+    "de": "Stattdessen anmelden",
+    "es": "Mejor inicia sesión",
+    "zh": "改为登录",
+    "pt": "Entrar em vez disso",
+    "fr": "Se connecter plutôt"
+  },
+  "useToken": {
+    "en": "Use a token",
+    "de": "Token verwenden",
+    "es": "Usar un token",
+    "zh": "使用令牌",
+    "pt": "Usar um token",
+    "fr": "Utiliser un jeton"
+  },
+  "newQrCode": {
+    "en": "New QR code",
+    "de": "Neuer QR-Code",
+    "es": "Código QR nuevo",
+    "zh": "新二维码",
+    "pt": "Novo código QR",
+    "fr": "Nouveau QR code"
+  },
+  "haStepScan": {
+    "en": "1. Scan with your phone camera",
+    "de": "1. Mit der Handykamera scannen",
+    "es": "1. Escanea con la cámara del móvil",
+    "zh": "1. 用手机相机扫描",
+    "pt": "1. Escaneie com a câmera do celular",
+    "fr": "1. Scannez avec l’appareil photo du téléphone"
+  },
+  "haStepSignIn": {
+    "en": "2. Sign in to Home Assistant",
+    "de": "2. Bei Home Assistant anmelden",
+    "es": "2. Inicia sesión en Home Assistant",
+    "zh": "2. 登录 Home Assistant",
+    "pt": "2. Entre no Home Assistant",
+    "fr": "2. Connectez-vous à Home Assistant"
+  },
+  "haStepConnects": {
+    "en": "3. Luma connects by itself",
+    "de": "3. Luma verbindet sich von selbst",
+    "es": "3. Luma se conecta sola",
+    "zh": "3. Luma 会自动连接",
+    "pt": "3. O Luma se conecta sozinho",
+    "fr": "3. Luma se connecte tout seul"
+  },
+  "haStepToken": {
+    "en": "2. Paste a long-lived access token",
+    "de": "2. Langlebiges Zugriffstoken einfügen",
+    "es": "2. Pega un token de acceso de larga duración",
+    "zh": "2. 粘贴长期访问令牌",
+    "pt": "2. Cole um token de acesso de longa duração",
+    "fr": "2. Collez un jeton d’accès longue durée"
+  },
+  "greetingClassic": {
+    "en": "Classic",
+    "de": "Klassisch",
+    "es": "Clásico",
+    "zh": "经典",
+    "pt": "Clássico",
+    "fr": "Classique"
+  },
+  "greetingRude": {
+    "en": "Rude",
+    "de": "Frech",
+    "es": "Descarado",
+    "zh": "毒舌",
+    "pt": "Atrevido",
+    "fr": "Insolent"
+  },
+  "greetingStyle": {
+    "en": "Greeting style",
+    "de": "Begrüßungsstil",
+    "es": "Estilo del saludo",
+    "zh": "问候风格",
+    "pt": "Estilo da saudação",
+    "fr": "Style du message d’accueil"
+  },
+  "greetingStyleHint": {
+    "en": "Classic greeting, weather-aware Rude headlines or none",
+    "de": "Klassischer Gruß, wetterbewusste freche Schlagzeilen oder nichts",
+    "es": "Saludo clásico, titulares descarados según el tiempo o ninguno",
+    "zh": "经典问候、随天气变化的毒舌标题，或不显示",
+    "pt": "Saudação clássica, manchetes atrevidas conforme o clima ou nenhuma",
+    "fr": "Accueil classique, titres insolents selon la météo, ou aucun"
+  },
+  "rudePreview": {
+    "en": "RUDE PREVIEW",
+    "de": "VORSCHAU FRECH",
+    "es": "VISTA PREVIA DESCARADA",
+    "zh": "毒舌预览",
+    "pt": "PRÉVIA ATREVIDA",
+    "fr": "APERÇU INSOLENT"
+  },
+  "rudePreviewHint": {
+    "en": "Set a weather location to preview Rude",
+    "de": "Wetterort festlegen, um die Vorschau zu sehen",
+    "es": "Fija una ubicación del tiempo para ver la vista previa",
+    "zh": "设置天气位置以预览毒舌风格",
+    "pt": "Defina uma localização do clima para ver a prévia",
+    "fr": "Définissez un lieu météo pour afficher l’aperçu"
+  },
+  "originalLgHome": {
+    "en": "Original LG Home",
+    "de": "Original LG Home",
+    "es": "LG Home original",
+    "zh": "原版 LG Home",
+    "pt": "LG Home original",
+    "fr": "LG Home d’origine"
+  },
+  "videoLibraryFullScreen": {
+    "en": "Video library · full screen",
+    "de": "Videothek · Vollbild",
+    "es": "Biblioteca de vídeo · pantalla completa",
+    "zh": "视频库 · 全屏",
+    "pt": "Biblioteca de vídeo · tela cheia",
+    "fr": "Vidéothèque · plein écran"
+  },
+  "rootFeatures": {
+    "en": "ROOT FEATURES",
+    "de": "ROOT-FUNKTIONEN",
+    "es": "FUNCIONES ROOT",
+    "zh": "ROOT 功能",
+    "pt": "RECURSOS ROOT",
+    "fr": "FONCTIONS ROOT"
+  },
+  "openLumaAtPowerOn": {
+    "en": "Open Luma at power on",
+    "de": "Luma beim Einschalten öffnen",
+    "es": "Abrir Luma al encender",
+    "zh": "开机时打开 Luma",
+    "pt": "Abrir o Luma ao ligar",
+    "fr": "Ouvrir Luma à l’allumage"
+  },
+  "openLumaHint": {
+    "en": "Instead of the last input or LG Home",
+    "de": "Statt des letzten Eingangs oder LG Home",
+    "es": "En lugar de la última entrada o de LG Home",
+    "zh": "替代上次的输入源或 LG Home",
+    "pt": "Em vez da última entrada ou do LG Home",
+    "fr": "Au lieu de la dernière entrée ou de LG Home"
+  },
+  "lgHomeAutoLaunch": {
+    "en": "LG Home Auto Launch",
+    "de": "LG Home Autostart",
+    "es": "Inicio automático de LG Home",
+    "zh": "LG Home 自动启动",
+    "pt": "Início automático do LG Home",
+    "fr": "Lancement auto de LG Home"
+  },
+  "connectedCaps": {
+    "en": "CONNECTED",
+    "de": "VERBUNDEN",
+    "es": "CONECTADO",
+    "zh": "已连接",
+    "pt": "CONECTADO",
+    "fr": "CONNECTÉ"
+  },
+  "notConnectedCaps": {
+    "en": "NOT CONNECTED",
+    "de": "NICHT VERBUNDEN",
+    "es": "SIN CONEXIÓN",
+    "zh": "未连接",
+    "pt": "NÃO CONECTADO",
+    "fr": "NON CONNECTÉ"
+  },
+  "pause": {
+    "en": "Pause",
+    "de": "Pause",
+    "es": "Pausa",
+    "zh": "暂停",
+    "pt": "Pausar",
+    "fr": "Pause"
+  },
+  "play": {
+    "en": "Play",
+    "de": "Abspielen",
+    "es": "Reproducir",
+    "zh": "播放",
+    "pt": "Reproduzir",
+    "fr": "Lecture"
+  },
+  "haServerField": {
+    "en": "Home Assistant server",
+    "de": "Home Assistant-Server",
+    "es": "Servidor de Home Assistant",
+    "zh": "Home Assistant 服务器",
+    "pt": "Servidor do Home Assistant",
+    "fr": "Serveur Home Assistant"
+  },
+  "pcIpv4Address": {
+    "en": "PC IPv4 address",
+    "de": "IPv4-Adresse des PCs",
+    "es": "Dirección IPv4 del PC",
+    "zh": "电脑 IPv4 地址",
+    "pt": "Endereço IPv4 do PC",
+    "fr": "Adresse IPv4 du PC"
+  },
+  "findTitle": {
+    "en": "Find a title",
+    "de": "Titel suchen",
+    "es": "Buscar un título",
+    "zh": "查找影片",
+    "pt": "Buscar um título",
+    "fr": "Rechercher un titre"
+  },
+  "loadingYourHome": {
+    "en": "Loading your home…",
+    "de": "Dein Zuhause wird geladen…",
+    "es": "Cargando tu casa…",
+    "zh": "正在加载你的家…",
+    "pt": "Carregando sua casa…",
+    "fr": "Chargement de votre maison…"
+  },
+  "devicesAppearHint": {
+    "en": "Devices appear as soon as Home Assistant answers.",
+    "de": "Geräte erscheinen, sobald Home Assistant antwortet.",
+    "es": "Los dispositivos aparecen en cuanto Home Assistant responde.",
+    "zh": "Home Assistant 一响应，设备就会出现。",
+    "pt": "Os dispositivos aparecem assim que o Home Assistant responder.",
+    "fr": "Les appareils apparaissent dès que Home Assistant répond."
+  },
+  "cantReachHa": {
+    "en": "Can’t reach Home Assistant",
+    "de": "Home Assistant nicht erreichbar",
+    "es": "No se puede contactar con Home Assistant",
+    "zh": "无法连接 Home Assistant",
+    "pt": "Não foi possível acessar o Home Assistant",
+    "fr": "Home Assistant est injoignable"
+  },
+  "keepsRetryingHint": {
+    "en": "Luma keeps retrying. Check that the server is on.",
+    "de": "Luma versucht es weiter. Prüfe, ob der Server läuft.",
+    "es": "Luma sigue intentándolo. Comprueba que el servidor esté encendido.",
+    "zh": "Luma 会持续重试。请确认服务器已开启。",
+    "pt": "O Luma continua tentando. Verifique se o servidor está ligado.",
+    "fr": "Luma continue d’essayer. Vérifiez que le serveur est allumé."
+  },
+  "nothingToShowYet": {
+    "en": "Nothing to show yet",
+    "de": "Noch nichts zu zeigen",
+    "es": "Nada que mostrar todavía",
+    "zh": "暂无内容",
+    "pt": "Nada para mostrar ainda",
+    "fr": "Rien à afficher pour l’instant"
+  },
+  "chooseDevicesHint": {
+    "en": "Choose devices, cameras and scenes in Settings.",
+    "de": "Geräte, Kameras und Szenen in den Einstellungen wählen.",
+    "es": "Elige dispositivos, cámaras y escenas en Ajustes.",
+    "zh": "在设置中选择设备、摄像头和场景。",
+    "pt": "Escolha dispositivos, câmeras e cenas nos Ajustes.",
+    "fr": "Choisissez appareils, caméras et scènes dans les Réglages."
+  },
+  "openSettings": {
+    "en": "Open Settings",
+    "de": "Einstellungen öffnen",
+    "es": "Abrir Ajustes",
+    "zh": "打开设置",
+    "pt": "Abrir Ajustes",
+    "fr": "Ouvrir les Réglages"
+  },
+  "reconnecting": {
+    "en": "Reconnecting…",
+    "de": "Neu verbinden…",
+    "es": "Reconectando…",
+    "zh": "正在重新连接…",
+    "pt": "Reconectando…",
+    "fr": "Reconnexion…"
+  },
+  "climate": {
+    "en": "Climate",
+    "de": "Klima",
+    "es": "Clima",
+    "zh": "温控",
+    "pt": "Climatização",
+    "fr": "Climatisation"
+  },
+  "disarmed": {
+    "en": "Disarmed",
+    "de": "Deaktiviert",
+    "es": "Desactivada",
+    "zh": "已撤防",
+    "pt": "Desarmado",
+    "fr": "Désarmé"
+  },
+  "armedHome": {
+    "en": "Armed · Home",
+    "de": "Aktiv · Zuhause",
+    "es": "Activada · En casa",
+    "zh": "已布防 · 在家",
+    "pt": "Armado · Em casa",
+    "fr": "Armé · À la maison"
+  },
+  "armedAway": {
+    "en": "Armed · Away",
+    "de": "Aktiv · Abwesend",
+    "es": "Activada · Fuera",
+    "zh": "已布防 · 离家",
+    "pt": "Armado · Fora",
+    "fr": "Armé · Absent"
+  },
+  "armedNight": {
+    "en": "Armed · Night",
+    "de": "Aktiv · Nacht",
+    "es": "Activada · Noche",
+    "zh": "已布防 · 夜间",
+    "pt": "Armado · Noite",
+    "fr": "Armé · Nuit"
+  },
+  "armedVacation": {
+    "en": "Armed · Vacation",
+    "de": "Aktiv · Urlaub",
+    "es": "Activada · Vacaciones",
+    "zh": "已布防 · 度假",
+    "pt": "Armado · Férias",
+    "fr": "Armé · Vacances"
+  },
+  "arming": {
+    "en": "Arming…",
+    "de": "Wird aktiviert…",
+    "es": "Activando…",
+    "zh": "正在布防…",
+    "pt": "Armando…",
+    "fr": "Armement…"
+  },
+  "alarmPending": {
+    "en": "Pending…",
+    "de": "Ausstehend…",
+    "es": "Pendiente…",
+    "zh": "等待中…",
+    "pt": "Pendente…",
+    "fr": "En attente…"
+  },
+  "triggered": {
+    "en": "Triggered",
+    "de": "Ausgelöst",
+    "es": "Disparada",
+    "zh": "已触发",
+    "pt": "Disparado",
+    "fr": "Déclenché"
+  },
+  "alarm": {
+    "en": "Alarm",
+    "de": "Alarm",
+    "es": "Alarma",
+    "zh": "警报",
+    "pt": "Alarme",
+    "fr": "Alarme"
+  },
+  "lights": {
+    "en": "Lights",
+    "de": "Licht",
+    "es": "Luces",
+    "zh": "灯光",
+    "pt": "Luzes",
+    "fr": "Lumières"
+  },
+  "security": {
+    "en": "Security",
+    "de": "Sicherheit",
+    "es": "Seguridad",
+    "zh": "安防",
+    "pt": "Segurança",
+    "fr": "Sécurité"
+  },
+  "locked": {
+    "en": "Locked",
+    "de": "Verriegelt",
+    "es": "Cerrado",
+    "zh": "已上锁",
+    "pt": "Trancado",
+    "fr": "Verrouillé"
+  },
+  "unlocked": {
+    "en": "Unlocked",
+    "de": "Entriegelt",
+    "es": "Abierto",
+    "zh": "已解锁",
+    "pt": "Destrancado",
+    "fr": "Déverrouillé"
+  },
+  "doors": {
+    "en": "Doors",
+    "de": "Türen",
+    "es": "Puertas",
+    "zh": "门",
+    "pt": "Portas",
+    "fr": "Portes"
+  },
+  "allClosed": {
+    "en": "All closed",
+    "de": "Alle geschlossen",
+    "es": "Todo cerrado",
+    "zh": "全部关闭",
+    "pt": "Tudo fechado",
+    "fr": "Tout est fermé"
+  },
+  "camera": {
+    "en": "Camera",
+    "de": "Kamera",
+    "es": "Cámara",
+    "zh": "摄像头",
+    "pt": "Câmera",
+    "fr": "Caméra"
+  },
+  "cameraOffline": {
+    "en": "Camera offline",
+    "de": "Kamera offline",
+    "es": "Cámara sin conexión",
+    "zh": "摄像头离线",
+    "pt": "Câmera offline",
+    "fr": "Caméra hors ligne"
+  },
+  "cameraIsOffline": {
+    "en": "Camera is offline",
+    "de": "Kamera ist offline",
+    "es": "La cámara está sin conexión",
+    "zh": "摄像头已离线",
+    "pt": "A câmera está offline",
+    "fr": "La caméra est hors ligne"
+  },
+  "cameraOfflineHint": {
+    "en": "Check its power and Wi-Fi, or open it in Home Assistant.",
+    "de": "Prüfe Strom und WLAN oder öffne sie in Home Assistant.",
+    "es": "Comprueba la corriente y el wifi, o ábrela en Home Assistant.",
+    "zh": "请检查供电和 Wi-Fi，或在 Home Assistant 中打开。",
+    "pt": "Verifique a energia e o Wi-Fi, ou abra no Home Assistant.",
+    "fr": "Vérifiez son alimentation et le Wi-Fi, ou ouvrez-la dans Home Assistant."
+  },
+  "connectingToCamera": {
+    "en": "Connecting to the camera…",
+    "de": "Verbinde mit der Kamera…",
+    "es": "Conectando con la cámara…",
+    "zh": "正在连接摄像头…",
+    "pt": "Conectando à câmera…",
+    "fr": "Connexion à la caméra…"
+  },
+  "blurPictureHint": {
+    "en": "Blur the picture on its tile.",
+    "de": "Das Bild auf der Kachel weichzeichnen.",
+    "es": "Desenfoca la imagen en su tarjeta.",
+    "zh": "在磁贴上模糊画面。",
+    "pt": "Desfocar a imagem no bloco.",
+    "fr": "Flouter l’image sur sa tuile."
+  },
+  "blurredHint": {
+    "en": "Blurred on its tile. OK still opens it full screen.",
+    "de": "Auf der Kachel weichgezeichnet. OK öffnet sie trotzdem im Vollbild.",
+    "es": "Desenfocada en su tarjeta. OK sigue abriéndola a pantalla completa.",
+    "zh": "磁贴上已模糊。按 OK 仍可全屏打开。",
+    "pt": "Desfocada no bloco. OK ainda abre em tela cheia.",
+    "fr": "Floutée sur sa tuile. OK l’ouvre quand même en plein écran."
+  },
+  "showCamera": {
+    "en": "Show camera",
+    "de": "Kamera anzeigen",
+    "es": "Mostrar cámara",
+    "zh": "显示摄像头",
+    "pt": "Mostrar câmera",
+    "fr": "Afficher la caméra"
+  },
+  "hideCamera": {
+    "en": "Hide camera",
+    "de": "Kamera ausblenden",
+    "es": "Ocultar cámara",
+    "zh": "隐藏摄像头",
+    "pt": "Ocultar câmera",
+    "fr": "Masquer la caméra"
+  },
+  "backClose": {
+    "en": "Back Close",
+    "de": "Zurück Schließen",
+    "es": "Atrás Cerrar",
+    "zh": "返回 关闭",
+    "pt": "Voltar Fechar",
+    "fr": "Retour Fermer"
+  },
+  "okOnOffBackClose": {
+    "en": "OK On/Off · Back Close",
+    "de": "OK Ein/Aus · Zurück Schließen",
+    "es": "OK Encender/Apagar · Atrás Cerrar",
+    "zh": "OK 开/关 · 返回 关闭",
+    "pt": "OK Ligar/Desligar · Voltar Fechar",
+    "fr": "OK Marche/Arrêt · Retour Fermer"
+  },
+  "brightnessHint": {
+    "en": "▲▼ Brightness · OK On/Off · Back Close",
+    "de": "▲▼ Helligkeit · OK Ein/Aus · Zurück Schließen",
+    "es": "▲▼ Brillo · OK Encender/Apagar · Atrás Cerrar",
+    "zh": "▲▼ 亮度 · OK 开/关 · 返回 关闭",
+    "pt": "▲▼ Brilho · OK Ligar/Desligar · Voltar Fechar",
+    "fr": "▲▼ Luminosité · OK Marche/Arrêt · Retour Fermer"
+  },
+  "widgetsOnHome": {
+    "en": "{n} on Home",
+    "de": "{n} auf Start",
+    "es": "{n} en Inicio",
+    "zh": "主页上 {n} 个",
+    "pt": "{n} no Início",
+    "fr": "{n} sur l’accueil"
+  },
+  "countOfTotal": {
+    "en": "{count} of {total}",
+    "de": "{count} von {total}",
+    "es": "{count} de {total}",
+    "zh": "{total} 个中的 {count} 个",
+    "pt": "{count} de {total}",
+    "fr": "{count} sur {total}"
+  },
+  "countOfTotalSelected": {
+    "en": "{count} of {total} selected",
+    "de": "{count} von {total} ausgewählt",
+    "es": "{count} de {total} seleccionados",
+    "zh": "已选择 {total} 个中的 {count} 个",
+    "pt": "{count} de {total} selecionados",
+    "fr": "{count} sur {total} sélectionnés"
+  },
+  "nowValue": {
+    "en": "Now {value}",
+    "de": "Jetzt {value}",
+    "es": "Ahora {value}",
+    "zh": "当前 {value}",
+    "pt": "Agora {value}",
+    "fr": "Actuellement {value}"
+  },
+  "afterMinutes": {
+    "en": "After {m} min",
+    "de": "Nach {m} Min.",
+    "es": "Tras {m} min",
+    "zh": "{m} 分钟后",
+    "pt": "Após {m} min",
+    "fr": "Au bout de {m} min"
+  },
+  "accentFocusRingLower": {
+    "en": "focus ring",
+    "de": "Fokusrahmen",
+    "es": "marco de foco",
+    "zh": "焦点框",
+    "pt": "anel de foco",
+    "fr": "cadre de sélection"
+  },
+  "accentNavigationLower": {
+    "en": "navigation",
+    "de": "Navigation",
+    "es": "navegación",
+    "zh": "导航",
+    "pt": "navegação",
+    "fr": "navigation"
+  },
+  "accentHeadlineLower": {
+    "en": "headline",
+    "de": "Schlagzeile",
+    "es": "titular",
+    "zh": "标题",
+    "pt": "manchete",
+    "fr": "titre"
+  },
+  "hostOnline": {
+    "en": "{address} · Online",
+    "de": "{address} · Online",
+    "es": "{address} · En línea",
+    "zh": "{address} · 在线",
+    "pt": "{address} · Online",
+    "fr": "{address} · En ligne"
+  },
+  "hostOffline": {
+    "en": "{address} · Offline",
+    "de": "{address} · Offline",
+    "es": "{address} · Sin conexión",
+    "zh": "{address} · 离线",
+    "pt": "{address} · Offline",
+    "fr": "{address} · Hors ligne"
+  },
+  "openSunshineUrl": {
+    "en": "Open https://{ip}:47990  ›  PIN, device name Luma",
+    "de": "Öffne https://{ip}:47990  ›  PIN, Gerätename Luma",
+    "es": "Abre https://{ip}:47990  ›  PIN, nombre del dispositivo Luma",
+    "zh": "打开 https://{ip}:47990  ›  PIN，设备名 Luma",
+    "pt": "Abra https://{ip}:47990  ›  PIN, nome do dispositivo Luma",
+    "fr": "Ouvrez https://{ip}:47990  ›  PIN, nom d’appareil Luma"
+  },
+  "oneColumn": {
+    "en": "1 column",
+    "de": "1 Spalte",
+    "es": "1 columna",
+    "zh": "1 列",
+    "pt": "1 coluna",
+    "fr": "1 colonne"
+  },
+  "nColumns": {
+    "en": "{n} columns",
+    "de": "{n} Spalten",
+    "es": "{n} columnas",
+    "zh": "{n} 列",
+    "pt": "{n} colunas",
+    "fr": "{n} colonnes"
+  },
+  "gridUsage": {
+    "en": "{cols} of Home’s grid · {free} of {total} free",
+    "de": "{cols} des Startrasters · {free} von {total} frei",
+    "es": "{cols} de la cuadrícula de Inicio · {free} de {total} libres",
+    "zh": "主页网格的 {cols} · {total} 中剩余 {free}",
+    "pt": "{cols} da grade do Início · {free} de {total} livres",
+    "fr": "{cols} de la grille d’accueil · {free} sur {total} libres"
+  },
+  "clipsInRotation": {
+    "en": "{selected} of {total} in rotation",
+    "de": "{selected} von {total} in Rotation",
+    "es": "{selected} de {total} en rotación",
+    "zh": "轮播中 {total} 个里的 {selected} 个",
+    "pt": "{selected} de {total} na rotação",
+    "fr": "{selected} sur {total} en rotation"
+  },
+  "lightsOnCount": {
+    "en": "{n} on",
+    "de": "{n} an",
+    "es": "{n} encendidas",
+    "zh": "{n} 盏开着",
+    "pt": "{n} acesas",
+    "fr": "{n} allumées"
+  },
+  "doorsOpenCount": {
+    "en": "{n} open",
+    "de": "{n} offen",
+    "es": "{n} abiertas",
+    "zh": "{n} 扇打开",
+    "pt": "{n} abertas",
+    "fr": "{n} ouvertes"
+  },
+  "chooseServerOrQr": {
+    "en": "Choose a server or use the phone setup QR",
+    "de": "Server wählen oder den QR-Code fürs Handy nutzen",
+    "es": "Elige un servidor o usa el QR de configuración",
+    "zh": "选择服务器，或使用手机配置二维码",
+    "pt": "Escolha um servidor ou use o QR de configuração",
+    "fr": "Choisissez un serveur ou utilisez le QR code téléphone"
+  },
+  "waitingForSignIn": {
+    "en": "Waiting for sign-in…",
+    "de": "Warte auf Anmeldung…",
+    "es": "Esperando el inicio de sesión…",
+    "zh": "等待登录…",
+    "pt": "Aguardando o login…",
+    "fr": "En attente de connexion…"
+  },
+  "qrExpired": {
+    "en": "QR expired. Select Show new QR.",
+    "de": "QR-Code abgelaufen. Neuen QR-Code anzeigen.",
+    "es": "El QR ha caducado. Selecciona Mostrar QR nuevo.",
+    "zh": "二维码已过期。请选择显示新二维码。",
+    "pt": "O QR expirou. Selecione Mostrar novo QR.",
+    "fr": "QR code expiré. Sélectionnez Nouveau QR code."
+  },
+  "startingPhoneSignIn": {
+    "en": "Starting phone sign-in…",
+    "de": "Handy-Anmeldung wird gestartet…",
+    "es": "Iniciando sesión con el móvil…",
+    "zh": "正在启动手机登录…",
+    "pt": "Iniciando o login pelo celular…",
+    "fr": "Démarrage de la connexion par téléphone…"
   }
 }

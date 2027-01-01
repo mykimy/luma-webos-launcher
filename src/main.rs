@@ -640,7 +640,7 @@ fn script(
                     );
                     state.ha_fallback_qr =
                         smart_home::qr_matrix("http://192.168.1.206:47821/token?n=demo");
-                    state.ha_auth_status = "Waiting for sign-in…".into();
+                    state.ha_auth_status = state.preferences.language.t("waitingForSignIn").into();
                     state.focus = Target::SmartServer(0);
                 }
                 "smart-connect" => {

@@ -906,14 +906,18 @@ impl State {
                     .map(crate::smart_home::qr_matrix)
                     .unwrap_or_default();
                 self.ha_fallback_qr = crate::smart_home::qr_matrix(&fallback);
-                self.ha_auth_status = if self.ha_qr.is_empty() {
-                    "Choose a server or use the phone setup QR".into()
-                } else {
-                    "Waiting for sign-in…".into()
-                };
+                self.ha_auth_status = self
+                    .preferences
+                    .language
+                    .t(if self.ha_qr.is_empty() {
+                        "chooseServerOrQr"
+                    } else {
+                        "waitingForSignIn"
+                    })
+                    .into();
             }
             crate::smart_home::Update::QrExpired => {
-                self.ha_auth_status = "QR expired. Select Show new QR.".into();
+                self.ha_auth_status = self.preferences.language.t("qrExpired").into();
                 self.ha_qr.clear();
                 self.ha_fallback_qr.clear();
             }
@@ -923,7 +927,7 @@ impl State {
             crate::smart_home::Update::Authorized { server } => {
                 self.preferences.smart_home.server_url = server;
                 self.preferences.smart_home.show_tab = true;
-                self.ha_auth_status = "Connected".into();
+                self.ha_auth_status = self.preferences.language.t("connected").into();
                 self.ha_qr.clear();
                 self.ha_fallback_qr.clear();
                 self.subpage = None;
@@ -4166,7 +4170,7 @@ impl State {
                 self.ha_address_draft = self.preferences.smart_home.server_url.clone();
                 self.ha_discovery_since = Instant::now();
                 self.ha_token_qr = false;
-                self.ha_auth_status = "Starting phone sign-in…".into();
+                self.ha_auth_status = self.preferences.language.t("startingPhoneSignIn").into();
                 self.ha_qr.clear();
                 self.ha_fallback_qr.clear();
                 self.focus = Target::SmartAddress;
@@ -4180,7 +4184,7 @@ impl State {
                 if let Some(server) = self.ha_servers.get(index) {
                     self.ha_address_draft = server.url.clone();
                     self.focus = Target::SmartRetry;
-                    self.ha_auth_status = "Starting phone sign-in…".into();
+                    self.ha_auth_status = self.preferences.language.t("startingPhoneSignIn").into();
                     return vec![Effect::HomeAssistant(
                         crate::smart_home::Command::BeginPairing {
                             server: self.ha_address_draft.clone(),
@@ -4191,7 +4195,7 @@ impl State {
             Target::SmartAddress => self.open_keyboard(TextField::HomeAddress),
             Target::SmartFallback => self.ha_token_qr = !self.ha_token_qr,
             Target::SmartRetry => {
-                self.ha_auth_status = "Starting phone sign-in…".into();
+                self.ha_auth_status = self.preferences.language.t("startingPhoneSignIn").into();
                 self.ha_qr.clear();
                 self.ha_fallback_qr.clear();
                 return vec![Effect::HomeAssistant(
