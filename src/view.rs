@@ -198,6 +198,9 @@ impl Advances<'_> {
             * self.base
     }
     fn char(&self, c: char) -> f32 {
+        if crate::font::invisible(c) {
+            return 0.;
+        }
         let glyph = match self.digit {
             Some(digit) if c.is_ascii_digit() => digit,
             _ => self.glyph(c),

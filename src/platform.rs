@@ -193,11 +193,24 @@ fn player_not_installed(error: &str) -> bool {
 }
 
 fn call(uri: &str, payload: Value) -> Result<Value, String> {
+    call_with(uri, payload, None)
+}
+
+/// `kept`: reuse one connection, for a request repeated all day, and wait this
+/// long for its reply: app launches queue behind it.
+fn call_with(
+    uri: &str,
+    payload: Value,
+    kept: Option<std::time::Duration>,
+) -> Result<Value, String> {
     #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
-    let response = crate::luna::call(uri, &payload);
+    let response = match kept {
+        Some(limit) => crate::luna::call_kept(uri, &payload, limit),
+        None => crate::luna::call(uri, &payload),
+    };
     #[cfg(not(all(feature = "webos", target_os = "linux", target_arch = "arm")))]
     let response: Result<Value, String> = {
-        let _ = payload;
+        let _ = (payload, kept);
         Err("Native Luna services are only available in an ARM webOS build".into())
     };
     response.and_then(checked_response).map_err(|error| {
@@ -422,30 +435,50 @@ pub fn parse_root_status(stdout: &str) -> Option<RootStatus> {
 }
 
 /// Picture present per HDMI port. The reply lists every port whatever id is
-/// asked for. Root first (always allowed), then Luma's own call.
+/// asked for. Luma's own call first: the root one starts a shell and luna-send
+/// each time, so it only serves TVs that refuse the direct call.
 fn hdmi_signals() -> Result<Vec<(u8, bool)>, String> {
+    use std::{
+        sync::atomic::{AtomicBool, Ordering},
+        time::Duration,
+    };
+    static REFUSED: AtomicBool = AtomicBool::new(false);
     let uri = "luna://com.webos.service.eim/getHDMISignalInfo";
+    if !REFUSED.load(Ordering::Relaxed) {
+        let signals = call_with(
+            uri,
+            json!({"id": "HDMI_1"}),
+            Some(Duration::from_millis(1500)),
+        )
+        .map(|reply| parse_signals(&reply))
+        .unwrap_or_default();
+        if !signals.is_empty() {
+            return Ok(signals);
+        }
+    }
     let command = format!(
         "if [ \"$(id -u)\" = 0 ]; then /usr/bin/luna-send -n 1 -w 3000 {uri} '{{\"id\":\"HDMI_1\"}}'; fi"
     );
-    let root = call(
+    let envelope = call_with(
         "luna://org.webosbrew.hbchannel.service/exec",
         json!({"command": command}),
-    )
-    .ok()
-    .and_then(|envelope| {
-        let stdout = envelope.get("stdoutString")?.as_str()?.to_owned();
-        let start = stdout.find('{')?;
-        serde_json::Deserializer::from_str(&stdout[start..])
-            .into_iter::<Value>()
-            .next()?
-            .ok()
-    });
-    let reply = match root {
-        Some(reply) => reply,
-        None => call(uri, json!({"id": "HDMI_1"}))?,
-    };
-    Ok(parse_signals(&reply))
+        // luna-send itself waits up to 3 s.
+        Some(Duration::from_millis(4000)),
+    )?;
+    let signals = envelope
+        .get("stdoutString")
+        .and_then(Value::as_str)
+        .and_then(|stdout| {
+            serde_json::Deserializer::from_str(&stdout[stdout.find('{')?..])
+                .into_iter::<Value>()
+                .next()?
+                .ok()
+        })
+        .map(|reply| parse_signals(&reply))
+        .unwrap_or_default();
+    // Only a working root call proves that the direct one is the problem.
+    REFUSED.store(!signals.is_empty(), Ordering::Relaxed);
+    Ok(signals)
 }
 
 pub fn parse_signals(reply: &Value) -> Vec<(u8, bool)> {

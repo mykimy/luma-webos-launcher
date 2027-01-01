@@ -1772,8 +1772,14 @@ fn scripted_click(
     Ok(())
 }
 
-/// (visible, fullscreen camera, live cameras, hidden cameras) last sent to Smart Home.
-type HaView = (bool, Option<String>, Vec<String>, Vec<String>);
+/// Time in the background before Luma frees its caches.
+const BACKGROUND_RELEASE: Duration = Duration::from_secs(10);
+/// Time between two checks of which HDMI inputs send a picture.
+const SIGNALS_EVERY: Duration = Duration::from_secs(10);
+
+/// (Luma in front, cameras visible, fullscreen camera, live cameras, hidden
+/// cameras) last sent to Smart Home.
+type HaView = (bool, bool, Option<String>, Vec<String>, Vec<String>);
 
 fn run() -> Result<(), String> {
     let startup = Instant::now();
@@ -2446,6 +2452,8 @@ fn run() -> Result<(), String> {
     let mut last_minute = None;
     let mut frame = 0u64;
     let mut visible = true;
+    // Since when Luma is in the background, until its caches are freed.
+    let mut hidden_since: Option<Instant> = None;
     let mut last_ha_view: Option<HaView> = None;
     let mut last_ha_connect = false;
     // Starfish requires a fully displayed/foreground native Wayland window.
@@ -2489,6 +2497,7 @@ fn run() -> Result<(), String> {
         }
         last_ha_connect = on_ha_connect;
         let ha_view = (
+            visible,
             visible
                 && (state.page == state::Page::SmartHome
                     || state.ha_camera.is_some()
@@ -2505,10 +2514,11 @@ fn run() -> Result<(), String> {
         );
         if last_ha_view.as_ref() != Some(&ha_view) {
             home_service.send(smart_home::Command::View {
-                visible: ha_view.0,
-                fullscreen: ha_view.1.clone(),
-                cameras: ha_view.2.clone(),
-                hidden: ha_view.3.clone(),
+                awake: ha_view.0,
+                visible: ha_view.1,
+                fullscreen: ha_view.2.clone(),
+                cameras: ha_view.3.clone(),
+                hidden: ha_view.4.clone(),
             });
             last_ha_view = Some(ha_view);
         }
@@ -2683,32 +2693,6 @@ fn run() -> Result<(), String> {
                 state.dirty = true;
             }
         }
-        // Decode the stills a swap can show next ahead of time, off the GL
-        // thread, so Next Video and the automatic swap never stall a frame.
-        if state.preferences.background == "video" {
-            let prefs = &state.preferences;
-            let key = (
-                prefs.video_index,
-                prefs.video_shuffle,
-                prefs.video_shuffle_seed,
-                prefs.video_excluded.len(),
-            );
-            if still_preload_key != Some(key) {
-                still_preload_key = Some(key);
-                let current = prefs.video_index;
-                let excluded = &prefs.video_excluded;
-                let (shuffle, seed) = (prefs.video_shuffle, prefs.video_shuffle_seed);
-                let mut indices = vec![current];
-                indices.extend(video_catalog::next_index(current, excluded, shuffle, seed));
-                indices.extend(video_catalog::prev_index(current, excluded, shuffle, seed));
-                indices.dedup();
-                let paths: Vec<String> = indices
-                    .into_iter()
-                    .map(|index| view::video_still_path(&assets, index))
-                    .collect();
-                renderer.preload_stills(&paths);
-            }
-        }
         if let Some(receiver) = &bitcoin_updates {
             while let Ok(next) = receiver.try_recv() {
                 if state.bitcoin_usd != next {
@@ -2797,7 +2781,8 @@ fn run() -> Result<(), String> {
             && visible
             && state.page == state::Page::Home
             && !signals_pending
-            && signals_at.elapsed() >= Duration::from_secs(4)
+            && signals_at.elapsed() >= SIGNALS_EVERY
+            && state.signals_shown()
         {
             signals_at = Instant::now();
             signals_pending = true;
@@ -3073,6 +3058,9 @@ fn run() -> Result<(), String> {
                     ..
                 } if window_id == window.id() => match win_event {
                     WindowEvent::Hidden | WindowEvent::Minimized => {
+                        if visible {
+                            hidden_since = Some(Instant::now());
+                        }
                         visible = false;
                         press = None;
                         drag = None;
@@ -3084,6 +3072,7 @@ fn run() -> Result<(), String> {
                     WindowEvent::FocusLost => press = None,
                     WindowEvent::Shown | WindowEvent::Restored | WindowEvent::FocusGained => {
                         visible = true;
+                        hidden_since = None;
                         state.dirty = true;
                         // Double Start+Select on a TV gamepad (pad_watch): close the game.
                         let quit = std::fs::remove_file(pad_watch::FLAG).is_ok();
@@ -3776,6 +3765,40 @@ fn run() -> Result<(), String> {
         }
         if renderer.take_fresh() {
             state.dirty = true;
+        }
+        // Long enough in the background that this is not a quick look elsewhere.
+        if hidden_since.is_some_and(|since| since.elapsed() >= BACKGROUND_RELEASE) {
+            hidden_since = None;
+            renderer.release();
+            warmed.clear();
+            still_preload_key = None;
+        }
+        // Decode the stills a swap can show next ahead of time, off the GL
+        // thread, so Next Video and the automatic swap never stall a frame.
+        // After the events: back from the background, this frame needs them.
+        if visible && state.preferences.background == "video" {
+            let prefs = &state.preferences;
+            let key = (
+                prefs.video_index,
+                prefs.video_shuffle,
+                prefs.video_shuffle_seed,
+                prefs.video_excluded.len(),
+            );
+            if still_preload_key != Some(key) {
+                still_preload_key = Some(key);
+                let current = prefs.video_index;
+                let excluded = &prefs.video_excluded;
+                let (shuffle, seed) = (prefs.video_shuffle, prefs.video_shuffle_seed);
+                let mut indices = vec![current];
+                indices.extend(video_catalog::next_index(current, excluded, shuffle, seed));
+                indices.extend(video_catalog::prev_index(current, excluded, shuffle, seed));
+                indices.dedup();
+                let paths: Vec<String> = indices
+                    .into_iter()
+                    .map(|index| view::video_still_path(&assets, index))
+                    .collect();
+                renderer.preload_stills(&paths);
+            }
         }
         // While a tab sits still, build the other tabs' text runs and icons one
         // per idle frame: otherwise the first switch to a tab tessellates and

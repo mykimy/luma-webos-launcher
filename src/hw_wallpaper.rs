@@ -285,6 +285,9 @@ impl Player {
     fn stop_session(&mut self) {
         let closing_index = self.index;
         self.stopping.store(true, Ordering::Relaxed);
+        if let Some(reader) = &self.reader {
+            reader.thread().unpark();
+        }
         if let Some(index) = closing_index {
             log_transition_event(index, "close_begin");
         }
@@ -490,6 +493,7 @@ impl Player {
                 let mut lateness_total = 0.0f64;
                 let mut lateness_max = 0.0f64;
                 let mut max_au = 0usize;
+                let mut access_unit = Vec::new();
                 while !stopping.load(Ordering::Relaxed) {
                     let mut hdr = [0u8; 12];
                     if stdout.read_exact(&mut hdr).is_err() {
@@ -514,7 +518,7 @@ impl Player {
                         log_transition_event(metric_index as usize, "pipe_eof");
                         break;
                     }
-                    let mut access_unit = vec![0u8; len];
+                    access_unit.resize(len, 0u8);
                     if stdout.read_exact(&mut access_unit).is_err() {
                         log_transition_event(metric_index as usize, "pipe_eof");
                         break;
@@ -531,8 +535,13 @@ impl Player {
                         tuning.lead_ms,
                     );
                     let wait_until = started + Duration::from_nanos(schedule_ns);
-                    while Instant::now() < wait_until && !stopping.load(Ordering::Relaxed) {
-                        thread::sleep(Duration::from_millis(3));
+                    // One wait per packet; stop_session unparks it to end at once.
+                    while !stopping.load(Ordering::Relaxed) {
+                        let left = wait_until.saturating_duration_since(Instant::now());
+                        if left.is_zero() {
+                            break;
+                        }
+                        thread::park_timeout(left.min(Duration::from_millis(50)));
                     }
                     if stopping.load(Ordering::Relaxed) {
                         break;

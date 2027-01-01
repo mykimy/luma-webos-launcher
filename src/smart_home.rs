@@ -7,7 +7,7 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 pub struct Entity {
     pub id: String,
     pub name: String,
@@ -102,6 +102,8 @@ pub enum Command {
     },
     Disconnect,
     View {
+        /// Luma is in front: live states are worth sending.
+        awake: bool,
         visible: bool,
         fullscreen: Option<String>,
         /// The cameras the tab shows, in order.
@@ -283,11 +285,13 @@ impl Service {
                         let _ = updates.send(Update::Authorized { server });
                     }
                     Ok(Command::View {
+                        awake,
                         visible: show,
                         fullscreen: camera,
                         cameras,
                         hidden,
                     }) => {
+                        websocket.set_awake(awake);
                         visible = show;
                         fullscreen = camera;
                         shown_cameras = cameras;
@@ -514,8 +518,11 @@ fn fetch_states(server: &str, token: &str) -> Result<Vec<Entity>, ()> {
 }
 pub fn parse_states(source: &str) -> Result<Vec<Entity>, serde_json::Error> {
     let items: Vec<Value> = serde_json::from_str(source)?;
-    Ok(items
-        .iter()
+    Ok(entities_from(&items))
+}
+pub fn entities_from<'a>(items: impl IntoIterator<Item = &'a Value>) -> Vec<Entity> {
+    items
+        .into_iter()
         .filter_map(|v| {
             let id = v.get("entity_id")?.as_str()?;
             let (domain, _) = id.split_once('.')?;
@@ -573,7 +580,7 @@ pub fn parse_states(source: &str) -> Result<Vec<Entity>, serde_json::Error> {
             })
         })
         .take(2000)
-        .collect())
+        .collect()
 }
 fn fetch_snapshot(
     server: &str,

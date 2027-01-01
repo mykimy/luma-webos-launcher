@@ -895,9 +895,75 @@ impl State {
             .map(|e| e.id.clone())
             .collect()
     }
+    /// The entities the current screen draws, to tell whether an update is
+    /// worth a redraw. `None`: not worked out here, always redraw.
+    fn ha_shown(&self) -> Option<Vec<crate::smart_home::Entity>> {
+        use crate::widgets_state::{smart_camera, smart_devices, smart_sensor};
+        if self.page == Page::Settings
+            || self.overlay.is_some()
+            || self.ha_camera.is_some()
+            || self.ha_camera_menu.is_some()
+            || self.widget_detail.is_some()
+            || self.widget_edit.is_some()
+        {
+            return None;
+        }
+        let all = &self.ha_entities;
+        let mut shown = Vec::new();
+        if self.page == Page::SmartHome {
+            for section in 0..3 {
+                shown.extend(self.ha_tab(section));
+            }
+            // The summary chips also count what is not picked for the tab.
+            shown.extend(all.iter().filter(|e| {
+                matches!(e.domain.as_str(), "light" | "lock" | "binary_sensor") && e.useful()
+            }));
+            shown.extend(all.iter().find(|e| {
+                e.domain == "sensor" && matches!(e.unit.as_str(), "°C" | "°F") && e.useful()
+            }));
+            shown.extend(
+                all.iter()
+                    .find(|e| e.domain == "alarm_control_panel" && !e.hidden),
+            );
+        } else if self.page == Page::Home
+            && self.preferences.widgets.uses(crate::widgets::Kind::Smart)
+        {
+            shown.extend(smart_devices(self));
+            shown.extend(smart_camera(self));
+            shown.extend(smart_sensor(self));
+            shown.extend(all.iter().filter(|e| e.domain == "light" && !e.hidden));
+        }
+        Some(shown.into_iter().cloned().collect())
+    }
+    /// Home shows which HDMI inputs send a picture: a header circle in Auto
+    /// mode, or the HDMI widget.
+    pub fn signals_shown(&self) -> bool {
+        let inputs = &self.inventory.inputs;
+        !inputs.is_empty()
+            && (self.preferences.widgets.uses(crate::widgets::Kind::Hdmi)
+                || inputs.iter().any(|input| {
+                    self.preferences
+                        .input_modes
+                        .get(&input.id)
+                        .copied()
+                        .unwrap_or_default()
+                        == InputMode::Auto
+                }))
+    }
     pub fn accept_ha(&mut self, update: crate::smart_home::Update) {
         match update {
-            crate::smart_home::Update::States(entities) => self.ha_entities = entities,
+            crate::smart_home::Update::States(entities) => {
+                if entities == self.ha_entities {
+                    return;
+                }
+                let first = self.ha_entities.is_empty() != entities.is_empty();
+                let before = self.ha_shown();
+                self.ha_entities = entities;
+                // A busy home reports sensors all day; most are not on screen.
+                if !first && before.is_some() && before == self.ha_shown() {
+                    return;
+                }
+            }
             crate::smart_home::Update::Connected => self.ha_online = true,
             crate::smart_home::Update::QrReady {
                 authorize,

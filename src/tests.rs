@@ -3893,3 +3893,66 @@ fn home_animations_ask_for_their_own_frames_without_the_weather_sky() {
         assert!(!state.dirty, "{name}: then quiet");
     }
 }
+
+#[test]
+fn home_assistant_updates_redraw_only_what_is_on_screen() {
+    use crate::smart_home::{Entity, Update};
+    let entity = |id: &str, value: &str| Entity {
+        id: id.into(),
+        name: id.into(),
+        state: value.into(),
+        domain: id.split('.').next().unwrap().into(),
+        ..Default::default()
+    };
+    let list = |light: &str, power: &str| {
+        vec![
+            entity("light.desk", light),
+            entity("sensor.power", power),
+            entity("switch.fan", "off"),
+        ]
+    };
+    let mut state = ready();
+    state.preferences.smart_home.selected_entities = vec!["switch.fan".into()];
+    let redraws = |state: &mut State, entities| {
+        state.dirty = false;
+        state.accept_ha(Update::States(entities));
+        state.dirty
+    };
+    state.page = Page::SmartHome;
+    assert!(redraws(&mut state, list("off", "1")), "first list");
+    assert!(!redraws(&mut state, list("off", "1")), "nothing new");
+    assert!(!redraws(&mut state, list("off", "2")), "a sensor not shown");
+    assert_eq!(state.ha_entities[1].state, "2", "but it is kept");
+    assert!(redraws(&mut state, list("on", "2")), "lights are counted");
+    state.preferences.smart_home.selected_entities = vec!["sensor.power".into()];
+    assert!(redraws(&mut state, list("on", "3")), "now it is picked");
+    state.page = Page::Apps;
+    assert!(!redraws(&mut state, list("off", "4")), "no entity on Apps");
+    state.page = Page::Settings;
+    assert!(
+        redraws(&mut state, list("on", "5")),
+        "pickers list them all"
+    );
+}
+
+#[test]
+fn hdmi_signals_are_asked_for_only_when_shown() {
+    use crate::model::{Input, InputMode};
+    let mut state = ready();
+    state.preferences.widgets.blocks.clear();
+    state.inventory.inputs.clear();
+    assert!(!state.signals_shown(), "no input");
+    let input = Input {
+        id: "com.webos.app.hdmi1".into(),
+        title: "Console".into(),
+        port: "HDMI 1".into(),
+        connected: Some(true),
+        signal: None,
+    };
+    state.inventory.inputs.push(input.clone());
+    assert!(state.signals_shown(), "Auto is the default");
+    for mode in [InputMode::On, InputMode::Off] {
+        state.preferences.input_modes.insert(input.id.clone(), mode);
+        assert!(!state.signals_shown(), "a fixed mode ignores the signal");
+    }
+}

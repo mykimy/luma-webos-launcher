@@ -1,7 +1,7 @@
 //! A small GLES2-compatible GPU painter. Rust owns vector glyphs and the draw list;
 //! SDL only supplies the context. No browser, LVGL or Qt runtime.
 use crate::{
-    font::Font,
+    font::{Font, invisible},
     raster::{Size, Viewport},
     state::Rect,
     typography::{HeadingFont, TextFont},
@@ -926,13 +926,14 @@ impl Renderer {
         let (mut needs_cjk, mut needs_hangul) = (false, false);
         for c in text.chars() {
             if !c.is_ascii_control()
+                && !invisible(c)
                 && self.fonts[&font_id].lookup_glyph_index(c) == 0
                 && (!text_ready || self.fonts[&text_id].lookup_glyph_index(c) == 0)
                 && (!legacy_ready || self.fonts[&legacy_id].lookup_glyph_index(c) == 0)
             {
                 if is_hangul(c) {
                     needs_hangul = true;
-                } else {
+                } else if in_cjk_font(c) {
                     needs_cjk = true;
                 }
             }
@@ -951,7 +952,7 @@ impl Renderer {
                 legacy_id
             } else if is_hangul(c) {
                 if hangul_ready { hangul_id } else { font_id }
-            } else if cjk_ready {
+            } else if cjk_ready && in_cjk_font(c) {
                 cjk_id
             } else {
                 font_id
@@ -973,7 +974,7 @@ impl Renderer {
             0.
         };
         let advance = |c: char| {
-            if c == '\n' {
+            if c == '\n' || invisible(c) {
                 0.
             } else if style.tabular_nums && c.is_ascii_digit() {
                 max_digit + tracking
@@ -1084,8 +1085,14 @@ impl Renderer {
         let mut failures = 0;
         let multisampled = self.stats.multisample_samples > 1;
         for (c, x, baseline, selected) in placed {
-            if self.fonts[&selected].lookup_glyph_index(c) == 0 && !c.is_whitespace() {
-                missing_glyphs += 1;
+            if invisible(c) {
+                continue;
+            }
+            // No font has it (an emoji): leave a gap. What a font draws for a
+            // missing glyph is a box, or nothing, depending on the font.
+            if self.fonts[&selected].lookup_glyph_index(c) == 0 {
+                missing_glyphs += usize::from(!c.is_whitespace());
+                continue;
             }
             match self.glyph(c, selected) {
                 Ok(geometry) => {
@@ -1378,6 +1385,36 @@ impl Renderer {
             let mut uploaded = texture(full.width(), full.height(), full.as_raw());
             uploaded.frame = self.frame;
             self.textures.insert(path, Some(uploaded));
+        }
+    }
+
+    /// Luma has been in the background for a while: free everything that can be
+    /// built again, for the app in front. The next frame reloads what it shows.
+    pub fn release(&mut self) {
+        // The current camera pictures stay: their files may be gone by then.
+        // So does the blur on screen: 130 KB that take a full decode to redo.
+        let (cameras, frame) = (&self.cameras, self.frame);
+        self.textures.retain(|path, texture| {
+            cameras.values().any(|current| current == path)
+                || (path.contains("#frost") && texture.as_ref().is_some_and(|t| t.frame == frame))
+        });
+        let textures = &self.textures;
+        self.frost_pixels
+            .retain(|path, _| textures.contains_key(&format!("{path}#frost")));
+        self.stills.pinned.clear();
+        self.appeared.clear();
+        self.glyphs = HashMap::new();
+        self.text_runs = HashMap::new();
+        self.vectors = HashMap::new();
+        self.batches = Vec::new();
+        self.vertices = Vec::new();
+        // The Chinese and Korean fallbacks; the others serve every screen.
+        self.fonts.retain(|id, _| !is_fallback_font(*id));
+        unsafe {
+            // Let the driver act on the deletions: no frame will follow.
+            gl::Flush();
+            #[cfg(all(target_os = "linux", target_env = "gnu"))]
+            libc::malloc_trim(0);
         }
     }
 
@@ -2654,6 +2691,12 @@ fn is_hangul(c: char) -> bool {
     )
 }
 
+/// What font-cjk can hold at all (see tools/font-weights.py): an emoji is not
+/// in it, so it must not load it.
+fn in_cjk_font(c: char) -> bool {
+    matches!(c, '\0'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FFEF}')
+}
+
 /// Encoding stays disjoint from the original Inter and Noto CJK IDs.
 // Native ID mapping for individual OFL/Apache-licensed source subsets.
 fn catalog_font_id(family: &str, heading: bool, weight: u16) -> u16 {
@@ -2708,6 +2751,11 @@ fn catalog_font_id(family: &str, heading: bool, weight: u16) -> u16 {
     20000 + index * 1000 + face
 }
 
+/// The large Chinese and Korean fonts.
+fn is_fallback_font(id: u16) -> bool {
+    (2000..20000).contains(&id)
+}
+
 fn load_font(directory: &Path, id: u16) -> Result<Font, String> {
     let name = if id >= 20000 {
         let index = ((id - 20000) / 1000) as usize;
@@ -2756,9 +2804,8 @@ fn load_font(directory: &Path, id: u16) -> Result<Font, String> {
     };
     let path = directory.join(&name);
     let started = Instant::now();
-    let bytes = std::fs::read(&path)
+    let font = Font::open(&path, is_fallback_font(id))
         .map_err(|e| format!("Font {}: {e}. Regenerate native assets.", path.display()))?;
-    let font = Font::from_bytes(bytes).map_err(|e| format!("Font {}: {e}", path.display()))?;
     if cfg!(feature = "webos") {
         eprintln!(
             "Luma font: {name} loaded in {} ms",
@@ -2923,5 +2970,25 @@ mod frost_tests {
         assert!(super::is_video_still("/app/video-stills/12.jpg"));
         assert!(!super::is_video_still("/app/video-thumbnails/12.jpg"));
         assert!(!super::is_video_still("/app/wallpapers/dunes.jpg"));
+    }
+
+    #[test]
+    fn emoji_do_not_load_the_chinese_font() {
+        for c in ['中', 'あ', '、', '★', '！', '豈'] {
+            assert!(super::in_cjk_font(c), "{c}");
+        }
+        for c in ['😀', '🎬', '\u{FE0F}', '한'] {
+            assert!(!super::in_cjk_font(c), "{c}");
+        }
+    }
+
+    #[test]
+    fn joiners_and_variation_selectors_are_invisible() {
+        for c in ['\u{FE0F}', '\u{200D}'] {
+            assert!(super::invisible(c));
+        }
+        for c in ['A', ' ', '中', '❤', '😀'] {
+            assert!(!super::invisible(c), "{c}");
+        }
     }
 }
