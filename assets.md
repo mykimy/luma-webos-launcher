@@ -15,7 +15,7 @@
   Resized to a 2560px JPEG; generated wallpapers/thumbnails retain the source license.
 - `assets/wallpapers/northern-lights.jpg`: Unsplash photo `1531366936337-7c912a4589a7`,
   https://images.unsplash.com/photo-1531366936337-7c912a4589a7, Unsplash License.
-- Video clip "Black Hole by Xecutioner": the Ribbon theme video of Clean Your TV, by **Xecutioner**
+- Video clip "Black Hole" (category "By Xecutioner"): the Ribbon theme video of Clean Your TV, by **Xecutioner**
   ([4K SCI-FI Black Hole](https://steamcommunity.com/sharedfiles/filedetails/?id=2981249186)).
   The author allows non-commercial use and inclusion in free Clean Your TV distributions, with
   attribution; it is not MIT. Luma therefore ships no copy or still of it. The catalog links to the
