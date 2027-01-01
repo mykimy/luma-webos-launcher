@@ -17,7 +17,7 @@ Free and open source (MIT). Fork it, change it, ship it.
 **Home**
 
 - Favorite apps row and "stacks": rows of content from Jellyfin, Moonlight and more, each capped at 20 cards with a **View Library** page behind it.
-- Live video wallpapers: Apple and Amazon aerials, played in hardware. Pick whole collections or single clips.
+- Live video wallpapers: Apple and Amazon aerials, plus a looping black hole by Xecutioner, played in hardware. Pick whole collections or single clips.
 - Frosted-glass UI with one accent gradient, adjustable colors, heading and text fonts, and UI resolution (Auto / 4K / 1440p / 1080p).
 - A headline that comments on the weather, plus a clock and date.
 

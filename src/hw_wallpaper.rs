@@ -1,7 +1,7 @@
 //! Zero-RGB-copy hardware wallpaper for rooted webOS 5+ LG TVs.
 //! Online H.264 is demuxed, not decoded by the CPU; Starfish renders into an
 //! exported SDL video plane underneath Luma's transparent GLES foreground.
-//! The code never downloads all 289 files or caches the entire video collection.
+//! The code never downloads every file or caches the entire video collection.
 #![cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 use std::{
     ffi::{CString, c_void},
@@ -333,6 +333,7 @@ impl Player {
             "h264"
         })
         .arg(&entry.url)
+        .args(entry.looped.then_some("loop"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(log.map_or_else(Stdio::null, Stdio::from));
@@ -672,7 +673,17 @@ impl Player {
         if self.first_playing.is_some() {
             self.maybe_prefetch(index, excluded, shuffle, seed);
         }
-        if self.finished.load(Ordering::Relaxed)
+        let turn_over = self.first_playing.is_some_and(|started| {
+            crate::video_catalog::loop_turn_over(
+                index,
+                started.elapsed().as_secs_f64(),
+                excluded,
+                shuffle,
+                seed,
+            )
+        });
+        if turn_over
+            || self.finished.load(Ordering::Relaxed)
             || (!self.handle.is_null() && unsafe { (self.ended)(self.handle) } != 0)
         {
             let completed = self.active();

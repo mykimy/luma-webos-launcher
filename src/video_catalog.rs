@@ -15,14 +15,22 @@ pub struct Video {
     pub url: String,
     pub id: String,
     pub category: String,
+    /// A short seamless loop: replayed from memory after one download. Its
+    /// entry in `video_durations.json` is its turn in the rotation, not its length.
+    #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+    #[serde(default)]
+    pub looped: bool,
 }
-pub const ALL_SOURCES: u8 = 0b1111;
-pub const FILTERS: [(&str, &str); 5] = [
+/// Catalog size before preferences recorded `known_clips`.
+pub const CLIPS_BEFORE_TRACKING: usize = 289;
+pub const ALL_SOURCES: u8 = 0b11111;
+pub const FILTERS: [(&str, &str); 6] = [
     ("All", ""),
     ("Apple", "Apple"),
     ("Amazon", "Amazon"),
     ("Aerial Community", "Community (Aerial)"),
     ("RobinFrcd", "Community (RobinFrcd)"),
+    ("Clean Your TV", "Clean Your TV"),
 ];
 
 pub fn all() -> &'static [Video] {
@@ -35,7 +43,7 @@ pub fn all() -> &'static [Video] {
 pub fn source_bit(filter_index: usize) -> Option<u8> {
     match filter_index {
         0 => Some(ALL_SOURCES),
-        1..=4 => Some(1 << (filter_index - 1)),
+        1..=5 => Some(1 << (filter_index - 1)),
         _ => None,
     }
 }
@@ -49,6 +57,7 @@ pub fn filtered(mask: u8) -> Vec<usize> {
                 "Amazon" => 2,
                 "Community (Aerial)" => 4,
                 "Community (RobinFrcd)" => 8,
+                "Clean Your TV" => 16,
                 _ => 0,
             };
             (mask & bit != 0).then_some(i)
@@ -106,6 +115,20 @@ pub fn duration_seconds(index: usize) -> Option<f64> {
         .get(index)
         .copied()
         .flatten()
+}
+/// A looped clip never ends by itself: once it has had its turn, the rotation
+/// moves on, unless it is the only clip selected.
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+pub fn loop_turn_over(
+    index: usize,
+    played_seconds: f64,
+    excluded: &BTreeSet<String>,
+    shuffle: bool,
+    seed: u64,
+) -> bool {
+    all().get(index).is_some_and(|v| v.looped)
+        && duration_seconds(index).is_some_and(|turn| played_seconds >= turn)
+        && next_index(index, excluded, shuffle, seed).is_some_and(|next| next != index)
 }
 fn shuffled(mut items: Vec<usize>, seed: u64, last: Option<usize>) -> Vec<usize> {
     let mut rng = seed.wrapping_add(0x9e3779b97f4a7c15);
@@ -258,7 +281,7 @@ mod tests {
         assert_eq!(duration_seconds(139), None); // Amazon is untouched
         assert!(duration_seconds(251).is_some_and(|v| v > 45.0));
         assert!(duration_seconds(271).is_some_and(|v| v > 45.0));
-        assert_eq!(duration_seconds(289), None);
+        assert_eq!(duration_seconds(290), None);
     }
     #[test]
     fn h264_timing_does_not_wrap_and_amazon_remains_unchanged() {
@@ -275,12 +298,13 @@ mod tests {
     }
     #[test]
     fn metadata() {
-        assert_eq!(all().len(), 289);
-        assert_eq!(filtered(ALL_SOURCES).len(), 289);
+        assert_eq!(all().len(), 290);
+        assert_eq!(filtered(ALL_SOURCES).len(), 290);
         assert_eq!(filtered(1).len(), 139);
         assert_eq!(filtered(2).len(), 112);
         assert_eq!(filtered(4).len(), 20);
         assert_eq!(filtered(8).len(), 18);
+        assert_eq!(filtered(16), [289]);
         assert_eq!(filtered(2 | 4).len(), 132);
         assert!(all().iter().all(|v| v.url.starts_with("https://")));
         assert_eq!(
@@ -297,13 +321,13 @@ mod tests {
         );
         assert_eq!(
             all().iter().map(|v| &v.id).collect::<BTreeSet<_>>().len(),
-            289
+            290
         );
         assert!(duration_seconds(0).is_some_and(|v| v > 60.0));
         assert_eq!(duration_seconds(139), None); // Amazon is untouched
         assert!(duration_seconds(251).is_some_and(|v| v > 45.0));
         assert!(duration_seconds(271).is_some_and(|v| v > 45.0));
-        assert_eq!(duration_seconds(289), None);
+        assert_eq!(duration_seconds(290), None);
     }
     #[test]
     fn selection_and_migration() {
@@ -317,17 +341,30 @@ mod tests {
         assert!(toggle(&mut excluded, 251));
         assert_eq!(selected_count(&excluded), 19);
         let mut last = BTreeSet::new();
-        for i in 1..289 {
+        for i in 1..290 {
             last.insert(all()[i].id.clone());
         }
         assert!(!toggle(&mut last, 0));
     }
     #[test]
+    fn looped_clip_yields_after_its_turn_unless_it_is_alone() {
+        let all_clips = BTreeSet::new();
+        assert!(all()[289].looped);
+        assert!(!loop_turn_over(289, 119., &all_clips, false, 0));
+        assert!(loop_turn_over(289, 120., &all_clips, false, 0));
+        // Ordinary clips end with their own stream.
+        assert!(!loop_turn_over(0, 9_999., &all_clips, false, 0));
+        let alone = all()[..289].iter().map(|v| v.id.clone()).collect();
+        for shuffle in [false, true] {
+            assert!(!loop_turn_over(289, 9_999., &alone, shuffle, 7));
+        }
+    }
+    #[test]
     fn shuffle_cycles_and_prefetch_target() {
         let ex = BTreeSet::new();
         let order = playlist(&ex, true, 123);
-        assert_eq!(order.len(), 289);
-        assert_eq!(order.iter().copied().collect::<BTreeSet<_>>().len(), 289);
+        assert_eq!(order.len(), 290);
+        assert_eq!(order.iter().copied().collect::<BTreeSet<_>>().len(), 290);
         for pair in order.windows(2) {
             assert_eq!(next_index(pair[0], &ex, true, 123), Some(pair[1]));
         }

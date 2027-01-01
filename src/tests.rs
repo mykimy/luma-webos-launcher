@@ -1661,6 +1661,32 @@ fn video_gallery_header_geometry_is_stable_across_source_filters() {
 }
 
 #[test]
+fn clips_added_by_an_update_stay_out_of_a_hand_picked_rotation() {
+    use crate::video_catalog::{CLIPS_BEFORE_TRACKING, all, selected};
+    let path = std::env::temp_dir().join(format!("luma-new-clips-{}.json", std::process::id()));
+    let load = |value: serde_json::Value| {
+        std::fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+        storage::load(&path).unwrap()
+    };
+    // Saved by 2.2.160 with only the first clip selected.
+    let only_first: Vec<&str> = all()[1..CLIPS_BEFORE_TRACKING]
+        .iter()
+        .map(|v| v.id.as_str())
+        .collect();
+    let mut picked = load(json!({"background": "video", "video_excluded": only_first}));
+    assert_eq!(selected(&picked.video_excluded), [0]);
+    // Selecting the new clip afterwards is remembered.
+    picked.video_excluded.remove(&all()[289].id);
+    storage::save(&path, &picked).unwrap();
+    let again = storage::load(&path).unwrap();
+    assert_eq!(selected(&again.video_excluded), [0, 289]);
+    // The whole catalog keeps meaning the whole catalog.
+    let everything = load(json!({"background": "video", "video_excluded": []}));
+    assert_eq!(selected(&everything.video_excluded).len(), all().len());
+    std::fs::remove_file(path).unwrap();
+}
+
+#[test]
 fn video_storage_migrates_old_mask_without_touching_other_fields() {
     let mut prefs = serde_json::to_value(Preferences::default()).unwrap();
     let data = prefs.as_object_mut().unwrap();

@@ -247,6 +247,8 @@ pub struct Preferences {
     /// Bitset for Apple, Amazon, Aerial Community, RobinFrcd.
     pub video_sources_mask: u8,
     pub video_excluded: BTreeSet<String>,
+    /// Catalog size at the last save, to spot clips added by an update.
+    pub known_clips: usize,
     pub video_shuffle: bool,
     /// Clip name under the Home headline, with its ‹ › and OK controls, and
     /// bottom left once the interface is away.
@@ -321,6 +323,7 @@ impl Default for Preferences {
             video_index: 0,
             video_sources_mask: crate::video_catalog::ALL_SOURCES,
             video_excluded: BTreeSet::new(),
+            known_clips: crate::video_catalog::all().len(),
             video_shuffle: true,
             show_video_name: true,
             video_shuffle_seed: 0,
@@ -460,6 +463,7 @@ impl Preferences {
         let catalog = crate::video_catalog::all();
         self.video_excluded
             .retain(|id| catalog.iter().any(|v| &v.id == id));
+        self.known_clips = catalog.len();
         if crate::video_catalog::selected_count(&self.video_excluded) == 0 {
             self.video_excluded.clear();
         }

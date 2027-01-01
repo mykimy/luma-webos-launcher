@@ -121,8 +121,8 @@ export function normalizeAndVerifyPackage(bytes, manifest) {
       `assets/thumbnails/${name}.jpg`,
       `splash/${name}.png`,
     ]),
-    ...Array.from({ length: 289 }, (_, index) => `assets/video-thumbnails/${index}.jpg`),
-    ...Array.from({ length: 289 }, (_, index) => `assets/video-stills/${index}.jpg`),
+    ...Array.from({ length: 290 }, (_, index) => `assets/video-thumbnails/${index}.jpg`),
+    ...Array.from({ length: 290 }, (_, index) => `assets/video-stills/${index}.jpg`),
     ...vectorAssets.assets.map((name) => {
       if (typeof name !== 'string' || !/^(logos|ui-icons)\/[a-z0-9-]+\.lvec$/.test(name))
         throw new Error('Invalid packaged vector asset path.');
