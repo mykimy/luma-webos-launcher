@@ -1776,12 +1776,12 @@
     "fr": "Dissocier Luma"
   },
   "deleteLumaCredentials": {
-    "en": "Delete Luma credentials",
-    "de": "Luma-Zugangsdaten löschen",
-    "es": "Eliminar las credenciales de Luma",
+    "en": "Delete credentials",
+    "de": "Zugangsdaten löschen",
+    "es": "Eliminar credenciales",
     "zh": "删除 Luma 凭据",
-    "pt": "Excluir as credenciais do Luma",
-    "fr": "Supprimer les identifiants Luma"
+    "pt": "Excluir credenciais",
+    "fr": "Supprimer les accès"
   },
   "selectAllCaps": {
     "en": "Select All",
@@ -1877,7 +1877,7 @@
     "es": "Introduce este PIN en Sunshine",
     "zh": "在 Sunshine 中输入此 PIN",
     "pt": "Digite este PIN no Sunshine",
-    "fr": "Saisissez ce code PIN dans Sunshine"
+    "fr": "Saisissez ce PIN dans Sunshine"
   },
   "pairingFailed": {
     "en": "Pairing failed",
@@ -2458,9 +2458,9 @@
   "cantReachHa": {
     "en": "Can’t reach Home Assistant",
     "de": "Home Assistant nicht erreichbar",
-    "es": "No se puede contactar con Home Assistant",
+    "es": "Home Assistant no responde",
     "zh": "无法连接 Home Assistant",
-    "pt": "Não foi possível acessar o Home Assistant",
+    "pt": "O Home Assistant não responde",
     "fr": "Home Assistant est injoignable"
   },
   "keepsRetryingHint": {

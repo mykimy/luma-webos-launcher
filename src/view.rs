@@ -4326,7 +4326,9 @@ fn smart_home_view(out: &mut Scene, state: &State, assets: &Assets) {
         );
         out.text(
             detail,
-            Rect::new(card.x + 40., card.y + 140., card.w - 80., 36.),
+            // Two lines: the hint is a sentence, and es/pt/fr overrun one.
+            // The button below starts at card.y + 236, so this still clears it.
+            Rect::new(card.x + 40., card.y + 140., card.w - 80., 70.),
             text(25., 500, 0.),
             c(0xffffff, 0.7),
             true,
@@ -4819,7 +4821,12 @@ fn smart_camera_menu(out: &mut Scene, state: &State, assets: &Assets) {
     out.controls.clear();
     out.draw.push(Draw::Clip(None));
     out.shape(Rect::new(0., 0., 1920., 1080.), 0., c(0x000000, 0.6));
-    let (pw, ph): (f32, f32) = (720., 56. + 112. + 28. + 52. + 12. + 32. + 40. + 76. + 56.);
+    // Two lines of hint: "Auf der Kachel weichgezeichnet..." overruns one.
+    const CAMERA_HINT_H: f32 = 53.;
+    let (pw, ph): (f32, f32) = (
+        720.,
+        56. + 112. + 28. + 52. + 12. + CAMERA_HINT_H + 40. + 76. + 56.,
+    );
     let panel = Rect::new((1920. - pw) / 2., ((1080. - ph) / 2.).round(), pw, ph);
     let cx = panel.x + pw / 2.;
     out.shadow(panel, 44., 60., 24., 0.45);
@@ -4848,12 +4855,12 @@ fn smart_camera_menu(out: &mut Scene, state: &State, assets: &Assets) {
         } else {
             "blurPictureHint"
         }),
-        Rect::new(panel.x + 40., y, pw - 80., 32.),
+        Rect::new(panel.x + 40., y, pw - 80., CAMERA_HINT_H),
         TextStyle::new(22.).weight(500).leading(1.2),
         c(0xffffff, 0.7),
         true,
     );
-    y += 32. + 40.;
+    y += CAMERA_HINT_H + 40.;
     let label = language.t(if hidden { "showCamera" } else { "hideCamera" });
     let style = text(25., 600, -0.01);
     let label_w = assets.width(label, style).ceil();
@@ -4907,7 +4914,11 @@ fn smart_home_camera(out: &mut Scene, state: &State, assets: &Assets) {
     if let Some(path) = state.ha_snapshots.get(id).filter(|p| !p.contains("-blur-")) {
         out.image(path.clone(), Rect::new(0., 0., 1920., 1080.), 0., true);
         if offline {
-            let badge = Rect::new(84., 1080. - 60. - 64., 260., 64.);
+            let label = language.t("cameraOffline");
+            let label_style = text(22., 600, 0.);
+            // Icon inset, gap, label, trailing pad: never narrower than before.
+            let badge_w = (60. + assets.width(label, label_style).ceil() + 24.).max(260.);
+            let badge = Rect::new(84., 1080. - 60. - 64., badge_w, 64.);
             out.glass(badge, 32.);
             out.icon(
                 assets,
@@ -4916,9 +4927,9 @@ fn smart_home_camera(out: &mut Scene, state: &State, assets: &Assets) {
                 WHITE,
             );
             out.text(
-                language.t("cameraOffline"),
+                label,
                 Rect::new(badge.x + 60., badge.y + 18., badge.w - 80., 30.),
-                text(22., 600, 0.),
+                label_style,
                 WHITE,
                 false,
             );

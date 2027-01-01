@@ -2449,7 +2449,13 @@ fn category(out: &mut Scene, state: &State, assets: &Assets, group: usize) {
         .filter(|&&i| !state.preferences.video_excluded.contains(&catalog[i].id))
         .count();
     out.text(
-        format!("{count} of {} selected", items.len()),
+        language.format(
+            "countOfTotalSelected",
+            &[
+                ("count", &count.to_string()),
+                ("total", &items.len().to_string()),
+            ],
+        ),
         Rect::new(
             LEFT + S24 + BACK_SIZE + S16,
             TOP + S24 + (BACK_SIZE - 42.) / 2.,
@@ -2463,7 +2469,19 @@ fn category(out: &mut Scene, state: &State, assets: &Assets, group: usize) {
     // A 56px Select All control with vertically and horizontally centred copy.
     // The regular 80px list-cell renderer cannot be used for this short button.
     let target = Target::VideoSelectAll(group);
-    let button = Rect::new(1920. - EDGE - S24 - 270., TOP + S24, 270., BACK_SIZE);
+    let button_style = text(29., 500, 0.);
+    let button_w = assets
+        .width(language.t("deselectAll"), button_style)
+        .max(assets.width(language.t("selectAllCaps"), button_style))
+        .ceil()
+        .max(222.)
+        + 48.;
+    let button = Rect::new(
+        1920. - EDGE - S24 - button_w,
+        TOP + S24,
+        button_w,
+        BACK_SIZE,
+    );
     let (focused, t) = focus(state, &target, button, 0.04);
     out.shape(button, CELL_RADIUS, c(0xffffff, 0.10));
     let ink = focus_fill(out, state, focused, CELL_RADIUS, t);
@@ -2474,7 +2492,7 @@ fn category(out: &mut Scene, state: &State, assets: &Assets, group: usize) {
             language.t("selectAllCaps")
         },
         Rect::new(button.x, button.y + S8, button.w, 40.),
-        text(29., 500, 0.),
+        button_style,
         blend(WHITE, ink, t),
         true,
     );
