@@ -57,8 +57,6 @@ jobs:
     name: Generate native assets
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    outputs:
-      cache-key: ${{ steps.key.outputs.value }}
     steps:
       - uses: actions/checkout@v7
       - name: Compute the asset cache key
@@ -67,19 +65,19 @@ jobs:
         # sources, every generator under tools/, the vector mesh crate the
         # .lvec meshes come from, the app version baked into version.txt, and
         # the lockfiles that pin sharp and the Rust generator's dependencies.
+        # package.json and this workflow are in there because they hold the
+        # command line itself: assets.mjs takes a --4k flag, and a cache keyed
+        # only on the sources would serve the other resolution's output.
         # Hashing all of tools/ over-invalidates a little; that is deliberate,
         # because a forgotten entry here would ship stale assets.
-        run: echo "value=assets-${{ hashFiles('assets/**', 'tools/**', 'vector-geometry/**', 'appinfo.json', 'Cargo.lock', 'pnpm-lock.yaml') }}" >> "$GITHUB_OUTPUT"
-      - name: Look for already generated assets
+        run: echo "value=assets-${{ hashFiles('assets/**', 'tools/**', 'vector-geometry/**', 'appinfo.json', 'package.json', 'Cargo.toml', 'Cargo.lock', 'pnpm-lock.yaml', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore already generated assets
         id: cache
         uses: actions/cache/restore@v6
         with:
           path: .build/assets
           key: ${{ steps.key.outputs.value }}
-          # Only the consumers need the bytes; this job just decides whether to
-          # regenerate them. No restore-keys: a partial asset set is worse than
-          # no cache at all.
-          lookup-only: true
+          # No restore-keys: a partial asset set is worse than no cache at all.
       - uses: pnpm/action-setup@v6
         if: steps.cache.outputs.cache-hit != 'true'
       - uses: actions/setup-node@v7
@@ -118,6 +116,23 @@ jobs:
         with:
           path: .build/assets
           key: ${{ steps.key.outputs.value }}
+      # The cache only spares this job the generators. The handoff to the smoke
+      # matrix and the package job goes through an artifact instead, because a
+      # cache save that fails merely warns and an entry can be evicted between
+      # a run and a partial re-run -- either would leave this job green while
+      # every consumer failed, which "re-run failed jobs" could not repair.
+      - name: Upload the generated assets
+        uses: actions/upload-artifact@v7
+        with:
+          name: native-assets
+          if-no-files-found: error
+          # Long enough for a partial re-run, which GitHub allows for 30 days.
+          retention-days: 7
+          # Already-compressed images and fonts; deflating them again buys
+          # nothing and costs seconds on both ends.
+          compression-level: 0
+          include-hidden-files: true
+          path: .build/assets
 
   smoke:
     name: Smoke (${{ matrix.name }})
@@ -164,13 +179,11 @@ jobs:
           # xauth is needed by xvfb-run.
           sudo apt-get "${apt_options[@]}" install -y --no-install-recommends \
             libsdl2-dev pkg-config libgl1-mesa-dri xvfb xauth
-      - name: Restore the generated assets
-        uses: actions/cache/restore@v6
+      - name: Download the generated assets
+        uses: actions/download-artifact@v8
         with:
+          name: native-assets
           path: .build/assets
-          key: ${{ needs.assets.outputs.cache-key }}
-          # Running the suite against missing assets would fail obscurely.
-          fail-on-cache-miss: true
       # The suites build the binary themselves, but on a budget meant for a
       # warm target/: weather-smoke.mjs and translations-smoke.mjs allow their
       # whole `run()` helper 30 seconds (tests/weather-smoke.mjs:96). That only
@@ -218,7 +231,11 @@ jobs:
       - name: Cache Rust dependencies
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: webos
+          # The SDK and the cross-build scripts decide which compiler produced
+          # the cached C objects, and cargo fingerprints neither, so an SDK
+          # bump could otherwise link stale objects into a released IPK. The
+          # single job hashed them into its key; keep doing that.
+          shared-key: webos-${{ hashFiles('tools/build-webos.sh', 'tools/setup-webos-sdk.mjs', 'tools/webos-runtime.mjs') }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Install cross-build dependencies
         run: |
@@ -227,12 +244,11 @@ jobs:
           # The desktop SDL is deliberately absent: build-webos.sh points
           # pkg-config at the cross-built SDL under .build/sdl-webos.
           sudo apt-get "${apt_options[@]}" install -y --no-install-recommends pkg-config
-      - name: Restore the generated assets
-        uses: actions/cache/restore@v6
+      - name: Download the generated assets
+        uses: actions/download-artifact@v8
         with:
+          name: native-assets
           path: .build/assets
-          key: ${{ needs.assets.outputs.cache-key }}
-          fail-on-cache-miss: true
       - name: Set up the webOS SDK
         run: pnpm sdk
       - name: Cross-build and verify the native IPK and Homebrew feed
