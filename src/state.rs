@@ -4400,9 +4400,9 @@ impl State {
             Target::GreetingStyle => {
                 self.subpage = Some(Subpage::GreetingStyle);
                 self.focus = Target::Choice(match self.preferences.greeting_style {
+                    _ if !self.preferences.show_greeting => 2,
                     GreetingStyle::Classic => 0,
                     GreetingStyle::Rude => 1,
-                    GreetingStyle::Off => 2,
                 });
                 self.scroll = 0.;
                 if !self.preferences.reduced_motion {
@@ -4685,10 +4685,11 @@ impl State {
             Target::Choice(index) => {
                 match self.subpage.clone() {
                     Some(Subpage::GreetingStyle) => {
-                        self.preferences.greeting_style = match index {
-                            1 => GreetingStyle::Rude,
-                            2 => GreetingStyle::Off,
-                            _ => GreetingStyle::Classic,
+                        self.preferences.show_greeting = index != 2;
+                        match index {
+                            0 => self.preferences.greeting_style = GreetingStyle::Classic,
+                            1 => self.preferences.greeting_style = GreetingStyle::Rude,
+                            _ => {}
                         }
                     }
                     Some(Subpage::ClockFormat) => self.preferences.hour_24 = index == 1,

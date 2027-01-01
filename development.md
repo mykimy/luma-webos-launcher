@@ -105,7 +105,8 @@ Home captions default to off and Apps captions default to on, stored independent
 and `show_app_names`. The legacy `show_names` preference does not override these defaults. Hidden
 captions do not reserve layout space.
 The **Greeting** subpage contains **Greeting style** (Classic, Rude or Off), **Name** and
-**Clear name**. Off leaves the headline space on Home empty. Selecting Name opens the text keyboard
+**Clear name**. Off hides the headline and keeps the space of a
+one-line greeting; it is saved as `show_greeting: false`, so older versions can still read the file. Selecting Name opens the text keyboard
 (the system keyboard on the TV) and the name is appended to the Home greeting ("Good evening, Ana.").
 The keyboard starts empty; closing it without a name preserves the saved value. Clear name removes
 it. Preferences are saved when the keyboard closes, including automatic system-keyboard dismissal.
