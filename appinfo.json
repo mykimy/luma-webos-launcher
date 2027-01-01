@@ -12,6 +12,7 @@
   "appCategory": ["home"],
   "requiredACG": ["application.launcher", "application.query", "lunabus.query"],
   "handlesRelaunch": true,
+  "nativeLifeCycleInterfaceVersion": 2,
   "iconColor": "#25272d",
   "splashBackground": "splash.png",
   "bgColor": "#000000"

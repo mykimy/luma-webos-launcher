@@ -331,6 +331,13 @@ impl Bus {
         }
     }
 
+    /// Sleep until LS2 has something, then return the new events (maybe none).
+    pub fn wait(&mut self) -> Vec<Value> {
+        // SAFETY: only the owning worker iterates this private context.
+        unsafe { g_main_context_iteration(self.connection.context, 1) };
+        self.pump()
+    }
+
     /// Dispatch pending LS2 messages without blocking and return new events.
     pub fn pump(&mut self) -> Vec<Value> {
         for _ in 0..64 {

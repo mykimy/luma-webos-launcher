@@ -103,8 +103,10 @@ impl Options {
             if let Some(argument) = args.next() {
                 let metadata: serde_json::Value =
                     serde_json::from_str(&argument).map_err(|error| error.to_string())?;
-                result.webos_home = metadata.get("nid").and_then(serde_json::Value::as_str)
-                    == Some(platform::HOME_ID);
+                // "nid" with life cycle version 1, "appId" with version 2.
+                result.webos_home = ["nid", "appId"].iter().any(|key| {
+                    metadata.get(key).and_then(serde_json::Value::as_str) == Some(platform::HOME_ID)
+                });
             }
             eprintln!("Luma webOS launch parameters accepted");
         }
@@ -2314,7 +2316,6 @@ fn run() -> Result<(), String> {
     if webos {
         // Ask EGL and Wayland compositor to preserve per-pixel alpha.
         sdl2::hint::set("SDL_VIDEO_EGL_ALLOW_TRANSPARENCY", "1");
-        relaunch::listen();
     }
     let sdl = sdl2::init()?;
     let drivers: Vec<_> = sdl2::video::drivers().collect();
@@ -2446,6 +2447,19 @@ fn run() -> Result<(), String> {
     let mut captured = None;
     let mut last_drawable = None;
     let mut events = sdl.event_pump()?;
+    #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+    {
+        let sender = sdl.event()?;
+        sender.register_custom_event::<relaunch::Request>()?;
+        relaunch::listen(
+            if options.webos_home {
+                platform::HOME_ID
+            } else {
+                platform::APP_ID
+            },
+            sender.event_sender(),
+        );
+    }
     let mut press: Option<Press> = None;
     // When Up/Down started being held, to speed up long Settings lists.
     let mut vertical_held: Option<std::time::Instant> = None;
@@ -3078,6 +3092,18 @@ fn run() -> Result<(), String> {
                     let _ = x;
                 }
                 Event::Quit { .. } => running = false,
+                Event::User { .. } => match event.as_user_event_type::<relaunch::Request>() {
+                    Some(relaunch::Request::Open { home_key }) => {
+                        window.raise();
+                        // Home pressed in Luma goes to the Home page. Coming back
+                        // from another app keeps the page Luma was left on.
+                        if home_key && visible && shown_since.elapsed() >= RELAUNCH_IS_RETURN {
+                            pending = state.go_home();
+                        }
+                    }
+                    Some(relaunch::Request::Close) => running = false,
+                    None => {}
+                },
                 Event::Window {
                     window_id,
                     win_event,
@@ -3618,19 +3644,6 @@ fn run() -> Result<(), String> {
             held.held = true;
             state.pressed = None;
             let pending = state.hold();
-            running &= effects(
-                pending,
-                &mut state,
-                &platform,
-                &preferences_path,
-                &weather_service,
-                &home_service,
-            );
-        }
-        // Home pressed in Luma goes to the Home page. Coming back from another
-        // app sends the same message, and keeps the page Luma was left on.
-        if relaunch::take_home_press() && visible && shown_since.elapsed() >= RELAUNCH_IS_RETURN {
-            let pending = state.go_home();
             running &= effects(
                 pending,
                 &mut state,
