@@ -35,6 +35,7 @@
 
 ### Patch Changes
 
+- 26f0ab8: HDMI inputs now use the label set on the TV instead of built-in names. Luma no longer writes "BEAST" and "Apple TV" at startup. If you are upgrading and still see one of those names, use Clear name once on each affected input.
 - 9c129a5: Up in a settings subpage list now moves one row at a time. On the three-row Greeting list it used to jump straight back to the first row, skipping Name.
 
 ## 2.2.2
