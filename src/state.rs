@@ -2571,11 +2571,13 @@ impl State {
             {
                 match direction {
                     Direction::Left => self.close_subpage(),
+                    // One row at a time: jumping to rows[0] looked the same on a
+                    // two-row list, but skipped the middle row of a longer one.
                     Direction::Up => self.focus(
                         if index == 0 {
                             Target::Nav(self.settings_nav_index())
                         } else {
-                            rows[0].clone()
+                            rows[index - 1].clone()
                         },
                         controls,
                     ),

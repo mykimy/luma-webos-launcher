@@ -94,7 +94,8 @@ It does not execute the test suites. A desktop display is required; on headless 
 Backspace deletes while editing. Native Back uses SDL's webOS-specific keycode. Back dismisses
 the keyboard first; Weather Location then returns to its parent Location row, HDMI choices to
 that HDMI row, and the Background gallery to Background in the sidebar. Back from the sidebar
-focuses the Settings tab, then returns Home. **System** in the sidebar groups **Refresh apps & inputs**
+focuses the Settings tab, then returns Home. Inside a subpage list (Clock, App names, Greeting)
+Up moves one row at a time, and from the first row leaves the list for the Settings tab. **System** in the sidebar groups **Refresh apps & inputs**
 and the vector power-icon **Quit app** action separately from General preferences.
 The **Clock** subpage contains **Show clock**, **Clock format** (12-hour or 24-hour) and
 **Time format** (`HH:MM` or `HH:MM:SS`, defaulting to `HH:MM`). Choosing a format returns to its

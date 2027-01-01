@@ -597,6 +597,10 @@ fn remote_can_clear_a_saved_greeting_name_without_moving_the_controls() {
         .collect();
     state.direction(Direction::Down, &controls(&state));
     assert_eq!(state.focus, Target::GreetingNameClear);
+    // Up steps back to Name rather than over it to Style.
+    state.direction(Direction::Up, &controls(&state));
+    assert_eq!(state.focus, Target::GreetingName);
+    state.direction(Direction::Down, &controls(&state));
     assert_eq!(state.activate(), vec![Effect::Save]);
     assert!(state.preferences.greeting_name.is_empty());
     assert_eq!(state.focus, Target::GreetingName);
@@ -860,6 +864,14 @@ fn hiding_the_clock_leaves_the_date_and_survives_a_restart() {
     assert_eq!(state.focus, Target::ClockFormat);
     state.direction(Direction::Down, &controls(&state));
     assert_eq!(state.focus, Target::ClockTimeFormat);
+    // Up walks back one row at a time, so OK never lands on the switch by
+    // surprise and hides the clock.
+    state.direction(Direction::Up, &controls(&state));
+    assert_eq!(state.focus, Target::ClockFormat);
+    state.direction(Direction::Up, &controls(&state));
+    assert_eq!(state.focus, Target::ClockVisible);
+    state.direction(Direction::Up, &controls(&state));
+    assert_eq!(state.focus, Target::Nav(2));
 
     // The date keeps its place under the navigation; only the time goes.
     state.open(0);
