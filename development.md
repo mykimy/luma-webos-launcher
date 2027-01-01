@@ -340,6 +340,11 @@ new rendering paths still need their own hardware comparisons. SDL helper `getAp
 `getSystemSettings` registration calls can report permission warnings; they have not blocked
 the verified interface/inventory runs. Normal launch/relaunch behavior should be checked too.
 
+`handlesRelaunch` is on in `appinfo.json`: when the Home key or another app opens Luma while it
+runs, webOS sends it a "relaunch" message instead of starting a new process. SDL-webOS receives it
+and raises the window; `src/relaunch.rs` sees it through SDL's log. Coming back from another app
+keeps the page Luma was left on; Home pressed inside Luma goes to the Home page.
+
 The native adapter registers LS2 connections from the executable and calls `LSCallOneReply`.
 Anonymous names avoid collisions with SDL's registration; the hub still applies the executable's
 role. `luna-send-pub -a` app impersonation is rejected on the development webOS 26 TV and is not

@@ -22,6 +22,7 @@ mod player;
 mod player_backend;
 mod plex;
 mod raster;
+mod relaunch;
 mod renderer;
 #[path = "scroll-preview.rs"]
 mod scroll_preview;
@@ -1774,6 +1775,10 @@ fn scripted_click(
 
 /// Time in the background before Luma frees its caches.
 const BACKGROUND_RELEASE: Duration = Duration::from_secs(10);
+/// Time the first frame is on screen before the video wallpaper may start.
+const VIDEO_START_DELAY: Duration = Duration::from_millis(250);
+/// A Home press this soon after Luma came to the front is the return itself.
+const RELAUNCH_IS_RETURN: Duration = Duration::from_secs(1);
 /// Time between two checks of which HDMI inputs send a picture.
 const SIGNALS_EVERY: Duration = Duration::from_secs(10);
 
@@ -2296,6 +2301,7 @@ fn run() -> Result<(), String> {
     if webos {
         // Ask EGL and Wayland compositor to preserve per-pixel alpha.
         sdl2::hint::set("SDL_VIDEO_EGL_ALLOW_TRANSPARENCY", "1");
+        relaunch::listen();
     }
     let sdl = sdl2::init()?;
     let drivers: Vec<_> = sdl2::video::drivers().collect();
@@ -2452,13 +2458,15 @@ fn run() -> Result<(), String> {
     let mut last_minute = None;
     let mut frame = 0u64;
     let mut visible = true;
+    // Since when Luma is in front. Tells a Home press in Luma from a return to it.
+    let mut shown_since = Instant::now();
     // Since when Luma is in the background, until its caches are freed.
     let mut hidden_since: Option<Instant> = None;
     let mut last_ha_view: Option<HaView> = None;
     let mut last_ha_connect = false;
     // Starfish requires a fully displayed/foreground native Wayland window.
     // Starting its Load() before our first GL frame can stall the lifecycle.
-    let video_init_after = Instant::now() + Duration::from_secs(2);
+    let mut first_frame_at: Option<Instant> = None;
     let mut video_diag_count = 0usize;
     let mut still_preload_key = None;
     #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
@@ -2531,6 +2539,8 @@ fn run() -> Result<(), String> {
         }
         let now = options
             .time
+            // Read again each time: Luma now stays open across clock changes.
+            .or_else(|| OffsetDateTime::now_local().ok())
             .unwrap_or_else(|| OffsetDateTime::now_utc().to_offset(local_offset));
         // Redraw once per minute for the date and the greeting, or once per
         // second while the clock is shown with seconds.
@@ -2592,8 +2602,7 @@ fn run() -> Result<(), String> {
         let mut video_swap_pending = false;
         if let Some(player) = aerial_player.as_mut() {
             let enabled = visible
-                && presented > 0
-                && Instant::now() >= video_init_after
+                && first_frame_at.is_some_and(|at| at.elapsed() >= VIDEO_START_DELAY)
                 && state.preferences.background == "video"
                 && state.playback.is_none();
             let requested = enabled.then_some(state.preferences.video_index);
@@ -3071,6 +3080,9 @@ fn run() -> Result<(), String> {
                     }
                     WindowEvent::FocusLost => press = None,
                     WindowEvent::Shown | WindowEvent::Restored | WindowEvent::FocusGained => {
+                        if !visible {
+                            shown_since = Instant::now();
+                        }
                         visible = true;
                         hidden_since = None;
                         state.dirty = true;
@@ -3596,6 +3608,19 @@ fn run() -> Result<(), String> {
                 &home_service,
             );
         }
+        // Home pressed in Luma goes to the Home page. Coming back from another
+        // app sends the same message, and keeps the page Luma was left on.
+        if relaunch::take() && visible && shown_since.elapsed() >= RELAUNCH_IS_RETURN {
+            let pending = state.go_home();
+            running &= effects(
+                pending,
+                &mut state,
+                &platform,
+                &preferences_path,
+                &weather_service,
+                &home_service,
+            );
+        }
         let script_waiting = options.script.front().is_some_and(|action| {
             (action == "await-search" && state.weather.searching)
                 || (action == "await-weather" && state.weather.fetching())
@@ -3942,6 +3967,7 @@ fn run() -> Result<(), String> {
                 }
                 prior_present = Some(present_at);
                 if presented == 0 {
+                    first_frame_at = Some(present_at);
                     startup_stage("first frame");
                     if webos {
                         let stats = renderer.stats();

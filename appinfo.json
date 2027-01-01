@@ -11,7 +11,7 @@
   "resolution": "1920x1080",
   "appCategory": ["home"],
   "requiredACG": ["application.launcher", "application.query", "lunabus.query"],
-  "handlesRelaunch": false,
+  "handlesRelaunch": true,
   "iconColor": "#25272d",
   "splashBackground": "splash.png",
   "bgColor": "#000000"

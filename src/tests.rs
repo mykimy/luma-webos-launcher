@@ -61,6 +61,40 @@ fn remote_routes_from_header_and_back_through_settings() {
 }
 
 #[test]
+fn home_key_goes_home_from_anywhere_without_leaving_luma() {
+    let mut state = ready();
+    // Home already: focus goes back to the tab, and Luma does not quit.
+    state.direction(Direction::Down, &controls(&state));
+    assert!(state.go_home().is_empty());
+    assert_eq!(
+        (state.page, state.focus.clone()),
+        (Page::Home, Target::Nav(0))
+    );
+    assert!(state.go_home().is_empty());
+    // Deep in Settings.
+    state.open(2);
+    state.direction(Direction::Down, &controls(&state));
+    state.activate();
+    assert_eq!(state.focus, Target::Setting(0));
+    state.go_home();
+    assert_eq!(
+        (state.page, state.focus.clone()),
+        (Page::Home, Target::Nav(0))
+    );
+    // A panel open over Apps.
+    state.open(1);
+    state.focus = Target::App("netflix".into());
+    state.options();
+    assert!(state.overlay.is_some());
+    state.go_home();
+    assert!(state.overlay.is_none());
+    assert_eq!(
+        (state.page, state.focus.clone()),
+        (Page::Home, Target::Nav(0))
+    );
+}
+
+#[test]
 fn hiding_restores_nearest_app_and_hidden_filter_can_restore_it() {
     let mut state = ready();
     state.open(1);

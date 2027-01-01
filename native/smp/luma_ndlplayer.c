@@ -189,10 +189,11 @@ int64_t luma_hw_frames_rendered(void *opaque) {
     // NDL DirectMedia v2 reports PLAYING but may omit FRAMEREADY entirely
     // (verified on webOS 6). After buffered frames have been consumed by the
     // hardware render queue, allow the video plane through the UI alpha.
+    // More than 8 fed with at most 4 waiting: at least 5 frames left the queue.
     int queued=-1;
     if(!__atomic_load_n(&p->errored,__ATOMIC_ACQUIRE)
         && __atomic_load_n(&p->playing,__ATOMIC_ACQUIRE)
-        && __atomic_load_n(&p->fed,__ATOMIC_ACQUIRE)>20
+        && __atomic_load_n(&p->fed,__ATOMIC_ACQUIRE)>8
         && NDL_DirectVideoGetRenderBufferLength(&queued)==0 && queued<=4)
         return (int64_t)p->fed;
     return 0;

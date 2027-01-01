@@ -4950,6 +4950,21 @@ impl State {
         vec![]
     }
 
+    /// The Home key: back out of everything that is open, up to the Home tab.
+    pub fn go_home(&mut self) -> Vec<Effect> {
+        let mut effects = vec![];
+        // The deepest path is far shorter; the limit only guards against a loop.
+        for _ in 0..32 {
+            let step = self.back();
+            // On the Home tab with nothing open, Back would leave Luma.
+            if step.contains(&Effect::Quit) {
+                break;
+            }
+            effects.extend(step);
+        }
+        effects
+    }
+
     pub fn back(&mut self) -> Vec<Effect> {
         if self.ambient_on() {
             self.leave_ambient();
