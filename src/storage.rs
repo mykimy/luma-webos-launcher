@@ -207,4 +207,17 @@ fn migrate_selection(bytes: &[u8], preferences: &mut Preferences) {
             }
         }
     }
+    // Clips added by an update stay out of a hand-picked rotation; whoever
+    // plays the whole catalog gets them.
+    if !preferences.video_excluded.is_empty()
+        && let Ok(value) = serde_json::from_slice::<serde_json::Value>(bytes)
+    {
+        let known = value
+            .get("known_clips")
+            .and_then(|v| v.as_u64())
+            .map_or(crate::video_catalog::CLIPS_BEFORE_TRACKING, |v| v as usize);
+        for video in crate::video_catalog::all().iter().skip(known) {
+            preferences.video_excluded.insert(video.id.clone());
+        }
+    }
 }

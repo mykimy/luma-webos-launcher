@@ -2021,5 +2021,13 @@
     "url": "https://github.com/RobinFrcd/AerialShots/releases/download/norway-2021-v1/robinfrcd_vettisfossen_1080p_H264.m4v",
     "category": "RobinFrcd",
     "id": "robinfrcd_vettisfossen_1080p_H264.m4v"
+  },
+  {
+    "name": "Black Hole",
+    "source": "Clean Your TV",
+    "url": "https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/76f1fc280428e03ae436c579ad5a12280e96eec7/themes/ribbon/assets/wallpaper-4k.mp4",
+    "category": "By Xecutioner",
+    "id": "cytv_ribbon_black_hole_4k.mp4",
+    "looped": true
   }
 ]

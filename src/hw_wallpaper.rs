@@ -1,7 +1,7 @@
 //! Zero-RGB-copy hardware wallpaper for rooted webOS 5+ LG TVs.
 //! Online H.264 is demuxed, not decoded by the CPU; Starfish renders into an
 //! exported SDL video plane underneath Luma's transparent GLES foreground.
-//! The code never downloads all 289 files or caches the entire video collection.
+//! The code never downloads every file or caches the entire video collection.
 #![cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 use std::{
     ffi::{CString, c_void},
@@ -123,6 +123,8 @@ const COVER: Duration = Duration::from_millis(50);
 /// An idle prefetched demuxer holds an open HTTP stream; refresh it before
 /// the server can time it out.
 const PREPARED_MAX_AGE: Duration = Duration::from_secs(40);
+/// Starts in a row without a single frame before the rotation skips a clip.
+const DEAD_STARTS: u8 = 3;
 impl Drop for Prepared {
     fn drop(&mut self) {
         if let Some(mut child) = self.child.take() {
@@ -159,6 +161,8 @@ pub struct Player {
     clip_ended: bool,
     /// Clip whose last start failed; only it waits for `retry_at`.
     failed: Option<usize>,
+    /// Clip that ended before showing a frame, and how many times in a row.
+    dead_starts: (usize, u8),
     /// Viewer is on the Next Video control: keep the next clip's stream ready.
     eager_next: bool,
 }
@@ -245,6 +249,7 @@ impl Player {
             cover_requested: None,
             clip_ended: false,
             failed: None,
+            dead_starts: (0, 0),
             eager_next: false,
         })
     }
@@ -333,6 +338,7 @@ impl Player {
             "h264"
         })
         .arg(&entry.url)
+        .args(entry.looped.then_some("loop"))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(log.map_or_else(Stdio::null, Stdio::from));
@@ -672,7 +678,16 @@ impl Player {
         if self.first_playing.is_some() {
             self.maybe_prefetch(index, excluded, shuffle, seed);
         }
-        if self.finished.load(Ordering::Relaxed)
+        // maybe_prefetch just refreshed the cached choice for this frame.
+        let turn_over = self.first_playing.is_some_and(|started| {
+            crate::video_catalog::loop_turn_over(
+                index,
+                started.elapsed().as_secs_f64(),
+                self.next_choice_cache.latest(),
+            )
+        });
+        if turn_over
+            || self.finished.load(Ordering::Relaxed)
             || (!self.handle.is_null() && unsafe { (self.ended)(self.handle) } != 0)
         {
             let completed = self.active();
@@ -681,6 +696,7 @@ impl Player {
                 .flatten()
                 .filter(|next| *next != index);
             if next.is_some() {
+                self.dead_starts = (index, 0);
                 // Leave the finished clip's last frame on the plane; the swap
                 // covers it with the next still before closing the session.
                 self.clip_ended = true;
@@ -691,6 +707,17 @@ impl Player {
                 self.prepared = None;
                 self.failed = Some(index);
                 self.retry_at = Instant::now() + Duration::from_secs(12);
+                // A dead link must not hold the whole rotation.
+                let (clip, count) = self.dead_starts;
+                let count = if clip == index { count + 1 } else { 1 };
+                self.dead_starts = (index, count);
+                if count >= DEAD_STARTS {
+                    self.dead_starts = (index, 0);
+                    return crate::video_catalog::next_index(index, excluded, shuffle, seed)
+                        .filter(|next| *next != index);
+                }
+            } else {
+                self.dead_starts = (index, 0);
             }
         }
         None
