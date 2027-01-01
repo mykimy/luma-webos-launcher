@@ -225,13 +225,7 @@ impl Language {
             Self::Fr => format!(
                 "{} {} {}",
                 [
-                    "lundi",
-                    "mardi",
-                    "mercredi",
-                    "jeudi",
-                    "vendredi",
-                    "samedi",
-                    "dimanche"
+                    "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"
                 ][weekday],
                 // French writes the first of the month as an ordinal, every other day as a number.
                 if now.day() == 1 {
