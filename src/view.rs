@@ -3839,14 +3839,16 @@ fn device_icon(name: &str) -> &'static str {
         "hdmi"
     }
 }
-/// Detail under an input title: the TV's own label (when connected and not just
-/// the port), the port when a custom name replaces it, then the status.
+/// Detail under an input title: the TV's own label when a custom name has
+/// displaced it from the title (and the device is connected), then the port
+/// whenever the title is not the port itself, then the status.
 pub fn input_status(input: &Input, renamed: bool, language: Language) -> String {
     let mut parts = vec![];
-    if input.connected == Some(true) && input.title != input.port {
+    let labeled = input.title != input.port;
+    if renamed && input.connected == Some(true) && labeled {
         parts.push(input.title.as_str());
     }
-    if renamed {
+    if renamed || labeled {
         parts.push(input.port.as_str());
     }
     parts.push(match input.connected {

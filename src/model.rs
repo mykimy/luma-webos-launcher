@@ -409,12 +409,14 @@ impl Preferences {
         self.input_names.get(&input.id).map(String::as_str)
     }
 
-    /// The custom name if one is saved, otherwise the port ("HDMI 2").
+    /// The custom name if one is saved, otherwise the label the TV itself
+    /// reports for the port ("AVR-X1800H"), which falls back to the port
+    /// ("HDMI 2") when the firmware sends none.
     pub fn input_title<'a>(&'a self, input: &'a Input) -> &'a str {
-        self.input_name(input).unwrap_or(&input.port)
+        self.input_name(input).unwrap_or(&input.title)
     }
 
-    /// Saves a cleaned name; an empty name restores the port title.
+    /// Saves a cleaned name; an empty name restores the TV's own title.
     pub fn set_input_name(&mut self, id: &str, name: &str) -> bool {
         if !valid_app_id(id) {
             return false;
