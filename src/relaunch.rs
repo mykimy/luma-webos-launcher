@@ -11,11 +11,15 @@ use std::{
     sync::atomic::{AtomicBool, Ordering},
 };
 
-static RELAUNCHED: AtomicBool = AtomicBool::new(false);
+static HOME_PRESSED: AtomicBool = AtomicBool::new(false);
 
-/// SDL logs "lifecycleEvent(v1): {json}" for each message from webOS.
-fn is_relaunch(line: &str) -> bool {
-    line.starts_with("lifecycleEvent(") && line.contains("\"relaunch\"")
+/// SDL logs "lifecycleEvent(v1): {json}" for each message from webOS. The Home
+/// key adds "launchType":"homeKey", or on some webOS 7 only "activateType".
+/// Other launches, such as tv/luma-wake.sh after standby, have neither.
+fn is_home_press(line: &str) -> bool {
+    line.starts_with("lifecycleEvent(")
+        && line.contains("\"relaunch\"")
+        && (line.contains("\"homeKey\"") || line.contains("\"activateType\""))
 }
 
 /// May run on SDL's LS2 thread.
@@ -32,8 +36,8 @@ unsafe extern "C" fn on_log(
     let line = unsafe { CStr::from_ptr(message) }.to_string_lossy();
     if line.starts_with("lifecycleEvent(") {
         eprintln!("Luma {line}");
-        if is_relaunch(&line) {
-            RELAUNCHED.store(true, Ordering::Relaxed);
+        if is_home_press(&line) {
+            HOME_PRESSED.store(true, Ordering::Relaxed);
         }
     } else if category != sys::SDL_LogCategory::SDL_LOG_CATEGORY_SYSTEM as c_int
         || priority as u32 >= sys::SDL_LogPriority::SDL_LOG_PRIORITY_WARN as u32
@@ -55,9 +59,9 @@ pub fn listen() {
     }
 }
 
-/// True once for each time webOS asked the running Luma to open again.
-pub fn take() -> bool {
-    RELAUNCHED.swap(false, Ordering::Relaxed)
+/// True once for each Home press that reached the running Luma.
+pub fn take_home_press() -> bool {
+    HOME_PRESSED.swap(false, Ordering::Relaxed)
 }
 
 #[cfg(test)]
@@ -65,18 +69,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_relaunch_message_counts() {
-        assert!(is_relaunch(
+    fn only_the_home_key_counts_as_a_home_press() {
+        assert!(is_home_press(
+            r#"lifecycleEvent(v1): {"returnValue":true,"message":"relaunch","parameters":{"launchType":"homeKey","activateType":"home"}}"#
+        ));
+        assert!(is_home_press(
+            r#"lifecycleEvent(v2): {"event":"relaunch","parameters":{"activateType":"home"}}"#
+        ));
+        // The wake script, or another app opening Luma.
+        assert!(!is_home_press(
             r#"lifecycleEvent(v1): {"returnValue":true,"message":"relaunch","parameters":{}}"#
         ));
-        assert!(is_relaunch(
-            r#"lifecycleEvent(v2): {"event":"relaunch","returnValue":true}"#
+        assert!(!is_home_press(
+            r#"lifecycleEvent(v1): {"returnValue":true,"message":"registered","parameters":{"launchType":"homeKey"}}"#
         ));
-        assert!(!is_relaunch(
-            r#"lifecycleEvent(v1): {"returnValue":true,"message":"registered"}"#
-        ));
-        assert!(!is_relaunch(
-            r#"Screen saver request: {"state":"relaunch"}"#
+        assert!(!is_home_press(
+            r#"Screen saver request: {"state":"relaunch","launchType":"homeKey"}"#
         ));
     }
 }

@@ -4950,8 +4950,18 @@ impl State {
         vec![]
     }
 
+    /// Back in front of another app: the interface is there at once, whatever
+    /// the screensaver was doing when Luma was left.
+    pub fn shown_again(&mut self) {
+        self.last_input = Instant::now();
+        self.ambient = None;
+        self.dirty = true;
+    }
+
     /// The Home key: back out of everything that is open, up to the Home tab.
     pub fn go_home(&mut self) -> Vec<Effect> {
+        // A key press like any other: it also restarts the screensaver's wait.
+        self.last_input = Instant::now();
         let mut effects = vec![];
         // The deepest path is far shorter; the limit only guards against a loop.
         for _ in 0..32 {

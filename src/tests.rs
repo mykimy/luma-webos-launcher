@@ -95,6 +95,33 @@ fn home_key_goes_home_from_anywhere_without_leaving_luma() {
 }
 
 #[test]
+fn the_home_key_and_a_return_both_end_the_screensaver() {
+    use std::time::{Duration, Instant};
+    let Some(idle_since) = Instant::now().checked_sub(Duration::from_secs(3600)) else {
+        return;
+    };
+    let idle = || {
+        let mut state = ready();
+        state.preferences.screensaver_minutes = 10;
+        state.last_input = idle_since;
+        state.tick();
+        assert!(state.ambient_on());
+        state
+    };
+
+    let mut state = idle();
+    assert!(state.go_home().is_empty());
+    state.tick();
+    assert!(!state.ambient_on());
+
+    // Back from another app: no fade either, the interface is simply there.
+    let mut state = idle();
+    state.shown_again();
+    state.tick();
+    assert!(state.ambient.is_none());
+}
+
+#[test]
 fn hiding_restores_nearest_app_and_hidden_filter_can_restore_it() {
     let mut state = ready();
     state.open(1);

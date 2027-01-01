@@ -1773,6 +1773,19 @@ fn scripted_click(
     Ok(())
 }
 
+/// The C library reads the time zone once; this picks up a change made since.
+fn reload_time_zone() {
+    #[cfg(unix)]
+    {
+        unsafe extern "C" {
+            fn tzset();
+        }
+        // SAFETY: takes no argument and locks the C library's own state. Luma
+        // changes its environment only at startup, before any thread runs.
+        unsafe { tzset() };
+    }
+}
+
 /// Time in the background before Luma frees its caches.
 const BACKGROUND_RELEASE: Duration = Duration::from_secs(10);
 /// Time the first frame is on screen before the video wallpaper may start.
@@ -2559,6 +2572,10 @@ fn run() -> Result<(), String> {
         {
             hw_wallpaper::log_transition_event(state.preferences.video_index, "crossfade_end");
         }
+        if !visible {
+            // Time in another app is not time left idle on Luma's Home.
+            state.last_input = Instant::now();
+        }
         state.tick();
         // One call per frame: it marks the id as fetched, so a second call
         // for another service would never see it.
@@ -3082,6 +3099,8 @@ fn run() -> Result<(), String> {
                     WindowEvent::Shown | WindowEvent::Restored | WindowEvent::FocusGained => {
                         if !visible {
                             shown_since = Instant::now();
+                            state.shown_again();
+                            reload_time_zone();
                         }
                         visible = true;
                         hidden_since = None;
@@ -3610,7 +3629,7 @@ fn run() -> Result<(), String> {
         }
         // Home pressed in Luma goes to the Home page. Coming back from another
         // app sends the same message, and keeps the page Luma was left on.
-        if relaunch::take() && visible && shown_since.elapsed() >= RELAUNCH_IS_RETURN {
+        if relaunch::take_home_press() && visible && shown_since.elapsed() >= RELAUNCH_IS_RETURN {
             let pending = state.go_home();
             running &= effects(
                 pending,
