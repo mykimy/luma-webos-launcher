@@ -769,13 +769,17 @@ fn main() {
     }
 }
 
+/// Rebuild `scene` in place. The frame it replaces supplies the outgoing layers
+/// of a transition, so nothing is copied on the frames between transitions.
 fn compose(
+    scene: &mut view::Scene,
     state: &mut State,
     assets: &view::Assets,
     pill: f32,
     width: f32,
     now: OffsetDateTime,
-) -> view::Scene {
+) {
+    let layer = |range: &std::ops::Range<usize>| scene.draw[range.clone()].to_vec();
     let current_page = state.page;
     if current_page != state.rendered_page {
         let direction = if state.page_index()
@@ -789,18 +793,12 @@ fn compose(
         } else {
             -1.
         };
-        if !state.last_body.is_empty() {
-            state.previous_page_layer = Some((
-                std::mem::take(&mut state.last_body),
-                Instant::now(),
-                direction,
-            ));
+        if !scene.body_range.is_empty() {
+            state.previous_page_layer = Some((layer(&scene.body_range), Instant::now(), direction));
         }
         state.rendered_page = current_page;
         state.previous_panel_layer = None;
         state.previous_sidebar_layer = None;
-        state.last_panel.clear();
-        state.last_sidebar.clear();
     } else if current_page == state::Page::Settings
         && ((state.rendered_section != state.section
             && state.settings_level != state::SettingsLevel::Root)
@@ -809,9 +807,9 @@ fn compose(
     {
         state.previous_panel_layer = None;
         state.previous_sidebar_layer = None;
-        if !state.last_panel.is_empty() {
+        if !scene.settings_panel_range.is_empty() {
             state.previous_panel_layer = Some((
-                std::mem::take(&mut state.last_panel),
+                layer(&scene.settings_panel_range),
                 Instant::now(),
                 (state.rendered_subpage != state.subpage
                     || state.rendered_settings_level != state.settings_level)
@@ -827,11 +825,10 @@ fn compose(
         && state.rendered_subpage == state.subpage
         && state.rendered_preview_focus != state.focus
         && !matches!(state.focus, Target::Nav(_) | Target::SettingsBack)
-        && !state.last_sidebar.is_empty()
+        && !scene.settings_sidebar_range.is_empty()
     {
-        state.previous_sidebar_layer =
-            Some((std::mem::take(&mut state.last_sidebar), Instant::now()));
-        state.previous_sidebar_key = state.last_sidebar_key;
+        state.previous_sidebar_layer = Some((layer(&scene.settings_sidebar_range), Instant::now()));
+        state.previous_sidebar_key = scene.settings_sidebar_key;
     }
     state.rendered_preview_focus = state.focus.clone();
     state.rendered_settings_level = state.settings_level;
@@ -841,21 +838,15 @@ fn compose(
         state.overlay,
         Some(state::Overlay::Keyboard | state::Overlay::Options { .. })
     );
-    if !overlay_open && !state.last_overlay.is_empty() {
-        state.previous_overlay_layer =
-            Some((std::mem::take(&mut state.last_overlay), Instant::now()));
+    if !overlay_open && !scene.overlay_range.is_empty() {
+        state.previous_overlay_layer = Some((layer(&scene.overlay_range), Instant::now()));
     }
-    let mut scene = view::scene_with_pill(state, assets, pill, width, now);
+    *scene = view::scene_with_pill(state, assets, pill, width, now);
     if !state.pointer && state.overlay.is_none() && state.reveal_focus(&scene.controls) {
-        scene = view::scene_with_pill(state, assets, pill, width, now);
+        *scene = view::scene_with_pill(state, assets, pill, width, now);
     }
-    state.last_body = scene.draw[scene.body_range.clone()].to_vec();
-    state.last_panel = scene.draw[scene.settings_panel_range.clone()].to_vec();
-    state.last_sidebar = scene.draw[scene.settings_sidebar_range.clone()].to_vec();
-    state.last_sidebar_key = scene.settings_sidebar_key;
+    state.composed = true;
     state.settings_art_live = scene.settings_sidebar_key != 0;
-    state.last_overlay = scene.draw[scene.overlay_range.clone()].to_vec();
-    scene
 }
 
 fn jellyfin_service() -> &'static jellyfin::Service {
@@ -1781,8 +1772,14 @@ fn scripted_click(
     Ok(())
 }
 
-/// (visible, fullscreen camera, live cameras, hidden cameras) last sent to Smart Home.
-type HaView = (bool, Option<String>, Vec<String>, Vec<String>);
+/// Time in the background before Luma frees its caches.
+const BACKGROUND_RELEASE: Duration = Duration::from_secs(10);
+/// Time between two checks of which HDMI inputs send a picture.
+const SIGNALS_EVERY: Duration = Duration::from_secs(10);
+
+/// (Luma in front, cameras visible, fullscreen camera, live cameras, hidden
+/// cameras) last sent to Smart Home.
+type HaView = (bool, bool, Option<String>, Vec<String>, Vec<String>);
 
 fn run() -> Result<(), String> {
     let startup = Instant::now();
@@ -2455,6 +2452,8 @@ fn run() -> Result<(), String> {
     let mut last_minute = None;
     let mut frame = 0u64;
     let mut visible = true;
+    // Since when Luma is in the background, until its caches are freed.
+    let mut hidden_since: Option<Instant> = None;
     let mut last_ha_view: Option<HaView> = None;
     let mut last_ha_connect = false;
     // Starfish requires a fully displayed/foreground native Wayland window.
@@ -2481,7 +2480,9 @@ fn run() -> Result<(), String> {
     let mut text_active = false;
     let mut initial_focus = options.script.is_empty();
     let scripted_input = !options.script.is_empty();
-    let mut scene = compose(
+    let mut scene = view::Scene::new();
+    compose(
+        &mut scene,
         &mut state,
         &assets,
         pill,
@@ -2496,6 +2497,7 @@ fn run() -> Result<(), String> {
         }
         last_ha_connect = on_ha_connect;
         let ha_view = (
+            visible,
             visible
                 && (state.page == state::Page::SmartHome
                     || state.ha_camera.is_some()
@@ -2512,10 +2514,11 @@ fn run() -> Result<(), String> {
         );
         if last_ha_view.as_ref() != Some(&ha_view) {
             home_service.send(smart_home::Command::View {
-                visible: ha_view.0,
-                fullscreen: ha_view.1.clone(),
-                cameras: ha_view.2.clone(),
-                hidden: ha_view.3.clone(),
+                awake: ha_view.0,
+                visible: ha_view.1,
+                fullscreen: ha_view.2.clone(),
+                cameras: ha_view.3.clone(),
+                hidden: ha_view.4.clone(),
             });
             last_ha_view = Some(ha_view);
         }
@@ -2690,32 +2693,6 @@ fn run() -> Result<(), String> {
                 state.dirty = true;
             }
         }
-        // Decode the stills a swap can show next ahead of time, off the GL
-        // thread, so Next Video and the automatic swap never stall a frame.
-        if state.preferences.background == "video" {
-            let prefs = &state.preferences;
-            let key = (
-                prefs.video_index,
-                prefs.video_shuffle,
-                prefs.video_shuffle_seed,
-                prefs.video_excluded.len(),
-            );
-            if still_preload_key != Some(key) {
-                still_preload_key = Some(key);
-                let current = prefs.video_index;
-                let excluded = &prefs.video_excluded;
-                let (shuffle, seed) = (prefs.video_shuffle, prefs.video_shuffle_seed);
-                let mut indices = vec![current];
-                indices.extend(video_catalog::next_index(current, excluded, shuffle, seed));
-                indices.extend(video_catalog::prev_index(current, excluded, shuffle, seed));
-                indices.dedup();
-                let paths: Vec<String> = indices
-                    .into_iter()
-                    .map(|index| view::video_still_path(&assets, index))
-                    .collect();
-                renderer.preload_stills(&paths);
-            }
-        }
         if let Some(receiver) = &bitcoin_updates {
             while let Ok(next) = receiver.try_recv() {
                 if state.bitcoin_usd != next {
@@ -2804,7 +2781,8 @@ fn run() -> Result<(), String> {
             && visible
             && state.page == state::Page::Home
             && !signals_pending
-            && signals_at.elapsed() >= Duration::from_secs(4)
+            && signals_at.elapsed() >= SIGNALS_EVERY
+            && state.signals_shown()
         {
             signals_at = Instant::now();
             signals_pending = true;
@@ -2897,10 +2875,16 @@ fn run() -> Result<(), String> {
             edge_lane_active = edge.map(|e| e.0);
         }
         // Rebuild hit regions before input whenever inventory/layout changed.
-        if state.dirty {
-            scene = compose(&mut state, &assets, pill, pill_width, now);
+        // Without input the frame below composes the scene once, on its own.
+        let incoming: Vec<Event> = queued_event
+            .take()
+            .into_iter()
+            .chain(events.poll_iter())
+            .collect();
+        if state.dirty && !incoming.is_empty() {
+            compose(&mut scene, &mut state, &assets, pill, pill_width, now);
         }
-        for event in queued_event.take().into_iter().chain(events.poll_iter()) {
+        for event in incoming {
             // tvOS interruption contract: the next real input snaps the previous
             // view transition to its destination BEFORE hit-testing. This also
             // keeps the Magic Remote Back button clickable during entry motion.
@@ -2918,7 +2902,7 @@ fn run() -> Result<(), String> {
                 state.previous_sidebar_layer = None;
                 state.focus_tweens.clear();
                 state.dirty = true;
-                scene = compose(&mut state, &assets, pill, pill_width, now);
+                compose(&mut scene, &mut state, &assets, pill, pill_width, now);
             }
             // Window-entry pointer events can arrive after a slow first upload.
             // Bounded scripted captures own input until their final frame; only
@@ -3074,6 +3058,9 @@ fn run() -> Result<(), String> {
                     ..
                 } if window_id == window.id() => match win_event {
                     WindowEvent::Hidden | WindowEvent::Minimized => {
+                        if visible {
+                            hidden_since = Some(Instant::now());
+                        }
                         visible = false;
                         press = None;
                         drag = None;
@@ -3085,6 +3072,7 @@ fn run() -> Result<(), String> {
                     WindowEvent::FocusLost => press = None,
                     WindowEvent::Shown | WindowEvent::Restored | WindowEvent::FocusGained => {
                         visible = true;
+                        hidden_since = None;
                         state.dirty = true;
                         // Double Start+Select on a TV gamepad (pad_watch): close the game.
                         let quit = std::fs::remove_file(pad_watch::FLAG).is_ok();
@@ -3154,7 +3142,7 @@ fn run() -> Result<(), String> {
                             };
                             for step in 0..steps {
                                 if step > 0 {
-                                    scene = compose(&mut state, &assets, pill, pill_width, now);
+                                    compose(&mut scene, &mut state, &assets, pill, pill_width, now);
                                 }
                                 pending.extend(state.direction(direction, &scene.controls));
                             }
@@ -3589,7 +3577,7 @@ fn run() -> Result<(), String> {
             }
             // SDL may deliver several navigation events in a single poll.
             if state.dirty {
-                scene = compose(&mut state, &assets, pill, pill_width, now);
+                compose(&mut scene, &mut state, &assets, pill, pill_width, now);
             }
         }
         if let Some(held) = &mut press
@@ -3640,6 +3628,9 @@ fn run() -> Result<(), String> {
                     state.pointer
                 );
             } else {
+                if state.dirty {
+                    compose(&mut scene, &mut state, &assets, pill, pill_width, now);
+                }
                 let pending = script(&action, &mut state, &scene.controls)?;
                 running &= effects(
                     pending,
@@ -3669,10 +3660,6 @@ fn run() -> Result<(), String> {
         if state.music.tick() {
             state.music_changed();
         }
-        // The pill's title scrolls while it has focus.
-        if state.music.now.is_some() && state::mini::ROW.contains(&state.focus) {
-            state.dirty = true;
-        }
         // SDL-webOS disables text input when its own panel is dismissed, even
         // if it did not forward a Back/Return key to the application.
         if text_active
@@ -3699,11 +3686,11 @@ fn run() -> Result<(), String> {
             }
             text_active = keyboard;
         }
-        // NOPE sky animates at up to 30fps, only on a visible Home.
-        // Prefer video decoding and remote navigation over decorative weather.
+        // The weather sky and scrolling titles animate at up to 30fps, only
+        // while the Home scene really shows one of them.
         let sky_running = visible
             && state.page == state::Page::Home
-            && state.preferences.show_weather
+            && scene.live
             && !state.preferences.reduced_motion;
         // Settings illustrations redraw at display rate (VSync paces them).
         // They never count as transient animation, so they cannot trigger
@@ -3779,6 +3766,40 @@ fn run() -> Result<(), String> {
         if renderer.take_fresh() {
             state.dirty = true;
         }
+        // Long enough in the background that this is not a quick look elsewhere.
+        if hidden_since.is_some_and(|since| since.elapsed() >= BACKGROUND_RELEASE) {
+            hidden_since = None;
+            renderer.release();
+            warmed.clear();
+            still_preload_key = None;
+        }
+        // Decode the stills a swap can show next ahead of time, off the GL
+        // thread, so Next Video and the automatic swap never stall a frame.
+        // After the events: back from the background, this frame needs them.
+        if visible && state.preferences.background == "video" {
+            let prefs = &state.preferences;
+            let key = (
+                prefs.video_index,
+                prefs.video_shuffle,
+                prefs.video_shuffle_seed,
+                prefs.video_excluded.len(),
+            );
+            if still_preload_key != Some(key) {
+                still_preload_key = Some(key);
+                let current = prefs.video_index;
+                let excluded = &prefs.video_excluded;
+                let (shuffle, seed) = (prefs.video_shuffle, prefs.video_shuffle_seed);
+                let mut indices = vec![current];
+                indices.extend(video_catalog::next_index(current, excluded, shuffle, seed));
+                indices.extend(video_catalog::prev_index(current, excluded, shuffle, seed));
+                indices.dedup();
+                let paths: Vec<String> = indices
+                    .into_iter()
+                    .map(|index| view::video_still_path(&assets, index))
+                    .collect();
+                renderer.preload_stills(&paths);
+            }
+        }
         // While a tab sits still, build the other tabs' text runs and icons one
         // per idle frame: otherwise the first switch to a tab tessellates and
         // decodes all of it inside the transition and the animation stutters.
@@ -3840,7 +3861,7 @@ fn run() -> Result<(), String> {
             assets.active_text.set(state.preferences.text_font);
             assets.heading_pct.set(state.preferences.heading_size_pct);
             assets.text_pct.set(state.preferences.text_size_pct);
-            scene = compose(&mut state, &assets, pill, pill_width, now);
+            compose(&mut scene, &mut state, &assets, pill, pill_width, now);
             let (width, height) = window.drawable_size();
             if width > 0 && height > 0 {
                 if final_frame && let Some(path) = &options.screenshot {
@@ -3860,9 +3881,6 @@ fn run() -> Result<(), String> {
                                 && state.video_frame_ready)),
                 );
                 window.gl_swap_window();
-                if renderer.decoding() {
-                    state.dirty = true;
-                }
                 // Auto profile is a moving three-second window of actual display
                 // presentation intervals, not CPU-only submission time or idle waits.
                 // Only animated frames count. Never increase resolution automatically:
@@ -4002,6 +4020,7 @@ fn run() -> Result<(), String> {
             || options.frames.is_some()
             || assets.artwork.pending()
             || renderer.decoding()
+            || renderer.fading()
             || video_swap_pending
         {
             8

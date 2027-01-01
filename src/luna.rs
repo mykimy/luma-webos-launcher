@@ -10,6 +10,7 @@ use std::{
 };
 
 const MAX_REPLY: usize = 2 * 1024 * 1024;
+pub const REPLY_LIMIT: Duration = Duration::from_millis(6500);
 
 // Layout from the NDK's public luna-service2/lunaservice.h.
 #[repr(C)]
@@ -143,7 +144,7 @@ impl Connection {
         Ok(connection)
     }
 
-    fn request(&mut self, uri: &str, payload: &Value) -> Result<Value, String> {
+    fn request(&mut self, uri: &str, payload: &Value, limit: Duration) -> Result<Value, String> {
         let uri = CString::new(uri).map_err(|_| "Invalid Luna URI")?;
         let payload = CString::new(payload.to_string()).map_err(|_| "Invalid Luna payload")?;
         let mut error = Error::new();
@@ -165,7 +166,7 @@ impl Connection {
         } {
             return Err(error.describe("call submission"));
         }
-        let deadline = Instant::now() + Duration::from_millis(6500);
+        let deadline = Instant::now() + limit;
         while Instant::now() < deadline {
             // SAFETY: only this worker drives this private context. Iteration is
             // nonblocking, so a missing service cannot hold the UI or this loop.
@@ -206,7 +207,35 @@ impl Drop for Connection {
 }
 
 pub fn call(uri: &str, payload: &Value) -> Result<Value, String> {
-    Connection::open()?.request(uri, payload)
+    Connection::open()?.request(uri, payload, REPLY_LIMIT)
+}
+
+/// Like `call`, for a request repeated all day: this thread keeps one
+/// connection for it. A failed request drops it, callback storage included,
+/// and runs once more on a new one if the connection had been kept.
+pub fn call_kept(uri: &str, payload: &Value, limit: Duration) -> Result<Value, String> {
+    thread_local! {
+        static KEPT: std::cell::RefCell<Option<Connection>> = const { std::cell::RefCell::new(None) };
+    }
+    KEPT.with_borrow_mut(|kept| {
+        if let Some(mut connection) = kept.take() {
+            // Learn first of a service that went away since the last call.
+            for _ in 0..64 {
+                // SAFETY: this thread owns the connection and its context.
+                if unsafe { g_main_context_iteration(connection.context, 0) } == 0 {
+                    break;
+                }
+            }
+            if let Ok(reply) = connection.request(uri, payload, limit) {
+                *kept = Some(connection);
+                return Ok(reply);
+            }
+        }
+        let mut connection = Connection::open()?;
+        let reply = connection.request(uri, payload, limit)?;
+        *kept = Some(connection);
+        Ok(reply)
+    })
 }
 
 #[link(name = "luna-service2")]
@@ -267,7 +296,7 @@ impl Bus {
     }
 
     pub fn request(&mut self, uri: &str, payload: &Value) -> Result<Value, String> {
-        self.connection.request(uri, payload)
+        self.connection.request(uri, payload, REPLY_LIMIT)
     }
 
     pub fn subscribe(&mut self, uri: &str, payload: &Value) -> Result<(), String> {

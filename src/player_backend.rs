@@ -112,7 +112,15 @@ fn worker(commands: mpsc::Receiver<Command>, updates: mpsc::Sender<Snapshot>) {
     let mut seek_pending: Option<(u64, Instant)> = None;
     let mut last = Instant::now();
     loop {
-        match commands.recv_timeout(Duration::from_millis(40)) {
+        // Nothing open: sleep until the next command instead of polling.
+        let command = if current.is_none() && seek_pending.is_none() {
+            commands
+                .recv()
+                .map_err(|_| mpsc::RecvTimeoutError::Disconnected)
+        } else {
+            commands.recv_timeout(Duration::from_millis(40))
+        };
+        match command {
             Ok(Command::Open(req)) => {
                 // The wallpaper decoder must let go of the main scaler first,
                 // otherwise uMediaServer routes video to the (hidden) sub scaler.
@@ -136,6 +144,7 @@ fn worker(commands: mpsc::Receiver<Command>, updates: mpsc::Sender<Snapshot>) {
                 backend.close();
                 current = None;
                 resume_pending = None;
+                seek_pending = None;
                 let _ = updates.send(Snapshot {
                     status: 0,
                     position_ms: 0,

@@ -1,5 +1,5 @@
 //! Live Home Assistant WebSocket connection, registry room names, and services.
-use crate::smart_home::{Entity, Update, parse_states};
+use crate::smart_home::{Entity, Update, entities_from};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
@@ -104,6 +104,7 @@ pub struct LiveService {
     stop: Option<Arc<AtomicBool>>,
     commands: Option<Sender<Call>>,
     online: Arc<AtomicBool>,
+    awake: Arc<AtomicBool>,
 }
 impl LiveService {
     pub fn new() -> Self {
@@ -111,10 +112,16 @@ impl LiveService {
             stop: None,
             commands: None,
             online: Arc::new(AtomicBool::new(false)),
+            awake: Arc::new(AtomicBool::new(true)),
         }
     }
     pub fn connected(&self) -> bool {
         self.online.load(Ordering::Relaxed)
+    }
+    /// In the background the connection stays up and only tracks the states;
+    /// the current ones are sent when Luma comes back.
+    pub fn set_awake(&self, awake: bool) {
+        self.awake.store(awake, Ordering::Relaxed);
     }
     pub fn stop(&mut self) {
         if let Some(stop) = self.stop.take() {
@@ -130,7 +137,8 @@ impl LiveService {
         self.stop = Some(stop.clone());
         self.commands = Some(tx);
         let online = self.online.clone();
-        thread::spawn(move || run(server, token, updates, rx, stop, online));
+        let awake = self.awake.clone();
+        thread::spawn(move || run(server, token, updates, rx, stop, online, awake));
     }
     pub fn call(&self, entity_id: String, service: String, data: Value) -> bool {
         if !self.connected() {
@@ -216,16 +224,38 @@ fn update_entities(data: &Value, entities: &mut HashMap<String, Value>) -> bool 
     }
     changed
 }
+/// Groups state changes: the first goes out at once, then at most one list per
+/// `BATCH`, and none while Luma is in the background.
+#[derive(Default)]
+struct Batch {
+    changed: bool,
+    sent: Option<Instant>,
+}
+const BATCH: Duration = Duration::from_millis(250);
+impl Batch {
+    fn due(&mut self, now: Instant, awake: bool) -> bool {
+        let due = self.changed
+            && awake
+            && self
+                .sent
+                .is_none_or(|sent| now.saturating_duration_since(sent) >= BATCH);
+        if due {
+            self.changed = false;
+            self.sent = Some(now);
+        }
+        due
+    }
+}
 fn broadcast_entities(
     entities: &HashMap<String, Value>,
     rooms: &Registry,
     updates: &Sender<Update>,
 ) {
-    let raw = Value::Array(entities.values().cloned().collect()).to_string();
-    if let Ok(mut parsed) = parse_states(&raw) {
-        rooms.attach_rooms(&mut parsed);
-        let _ = updates.send(Update::States(parsed));
-    }
+    let mut parsed = entities_from(entities.values());
+    // Map order changes as it grows; a stable list can be compared.
+    parsed.sort_by(|a, b| a.id.cmp(&b.id));
+    rooms.attach_rooms(&mut parsed);
+    let _ = updates.send(Update::States(parsed));
 }
 fn run(
     server: String,
@@ -234,6 +264,7 @@ fn run(
     calls: Receiver<Call>,
     stop: Arc<AtomicBool>,
     online: Arc<AtomicBool>,
+    awake: Arc<AtomicBool>,
 ) {
     let address = socket_address(&server);
     let mut delay = 1u64;
@@ -248,7 +279,11 @@ fn run(
             let mut next_id = 10u64;
             let mut last_ping = Instant::now();
             let mut last_receive = Instant::now();
+            let mut batch = Batch::default();
             loop {
+                if batch.due(Instant::now(), awake.load(Ordering::Relaxed)) {
+                    broadcast_entities(&entities, &rooms, &updates);
+                }
                 if stop.load(Ordering::Relaxed) {
                     let _ = socket.close(None);
                     break;
@@ -326,7 +361,7 @@ fn run(
                     }
                     "event" if value.get("id").and_then(Value::as_u64) == Some(1) => {
                         if update_entities(&value["event"], &mut entities) {
-                            broadcast_entities(&entities, &rooms, &updates);
+                            batch.changed = true;
                         }
                     }
                     "result" => {
@@ -345,7 +380,7 @@ fn run(
                                 rooms.update(id, &value["result"]);
                             }
                             if (2..=5).contains(&id) {
-                                broadcast_entities(&entities, &rooms, &updates);
+                                batch.changed = true;
                             }
                         }
                     }
@@ -370,6 +405,21 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::smart_home::parse_states;
+    #[test]
+    fn state_changes_are_grouped_and_held_in_the_background() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut batch = Batch::default();
+        assert!(!batch.due(at(0), true), "nothing changed");
+        batch.changed = true;
+        assert!(batch.due(at(0), true), "the first change goes out at once");
+        batch.changed = true;
+        assert!(!batch.due(at(100), true), "then it waits");
+        assert!(!batch.due(at(300), false), "and is held in the background");
+        assert!(batch.due(at(400), true), "until Luma is back");
+        assert!(!batch.due(at(900), true), "sent only once");
+    }
     #[test]
     fn websocket_endpoint_and_delta() {
         assert_eq!(

@@ -86,111 +86,70 @@ impl Assets {
     }
 
     /// Exact glyph metrics, matched to the renderer's live font selection.
-    fn glyph_advance(&self, c: char, style: TextStyle) -> f32 {
+    /// Resolved once per text: the tables are the same for all its glyphs.
+    fn advances(&self, style: TextStyle) -> Advances<'_> {
         let display = style.display.unwrap_or(false);
         let heading = style.heading_override.unwrap_or(self.active_heading.get());
         let body = style.text_override.unwrap_or(self.active_text.get());
-        let family = if display { heading.id() } else { body.id() };
-        let weight = if display {
-            if family == "nunito" {
-                if style.weight >= 850 { 900 } else { 800 }
-            } else if matches!(family, "archivo" | "inter" | "unbounded") {
-                800
-            } else {
-                700
-            }
-        } else if style.weight >= 550 {
+        let text_weight = if style.weight >= 550 {
             600
         } else if style.weight >= 450 {
             500
         } else {
             400
         };
-        let key = format!(
-            "{family}-{}-{weight}",
-            if display { "heading" } else { "text" }
-        );
-        let fallback_key = format!(
-            "{}-text-{}",
-            body.id(),
-            if style.weight >= 550 {
-                600
-            } else if style.weight >= 450 {
-                500
+        let fallback = self
+            .catalog_metrics
+            .get(&format!("{}-text-{text_weight}", body.id()));
+        let chosen = if display {
+            let family = heading.id();
+            let weight = if family == "nunito" {
+                if style.weight >= 850 { 900 } else { 800 }
+            } else if matches!(family, "archivo" | "inter" | "unbounded") {
+                800
             } else {
-                400
-            }
-        );
+                700
+            };
+            self.catalog_metrics
+                .get(&format!("{family}-heading-{weight}"))
+        } else {
+            fallback
+        };
+        let bundled = self.metrics.get(&format!(
+            "{}{}",
+            if display { "display-" } else { "" },
+            style.weight
+        ));
         let base = if display {
             heading.scale() * self.heading_pct.get() as f32 / 100.
         } else {
             body.scale() * self.text_pct.get() as f32 / 100.
         };
-        self.catalog_metrics
-            .get(&key)
-            .and_then(|m| m.get(&c))
-            .or_else(|| {
-                self.catalog_metrics
-                    .get(&fallback_key)
-                    .and_then(|m| m.get(&c))
-            })
-            .or_else(|| {
-                self.metrics
-                    .get(&format!(
-                        "{}{}",
-                        if display { "display-" } else { "" },
-                        style.weight
-                    ))
-                    .and_then(|m| m.get(&c))
-            })
-            .copied()
-            .unwrap_or(if c == ' ' { 0.28 } else { 0.53 })
-            * style.size
-            * base
-    }
-    fn char_width(&self, c: char, style: TextStyle, digit_max: f32) -> f32 {
-        let display = style.display.unwrap_or(false);
-        let base = if display {
-            style
-                .heading_override
-                .unwrap_or(self.active_heading.get())
-                .scale()
-                * self.heading_pct.get() as f32
-                / 100.
-        } else {
-            style
-                .text_override
-                .unwrap_or(self.active_text.get())
-                .scale()
-                * self.text_pct.get() as f32
-                / 100.
+        let mut advances = Advances {
+            tables: [chosen, fallback, bundled],
+            size: style.size,
+            base,
+            tracking: style.tracking * style.size * base,
+            digit: None,
         };
-        (if style.tabular_nums && c.is_ascii_digit() {
-            digit_max
-        } else {
-            self.glyph_advance(c, style)
-        }) + style.tracking * style.size * base
-    }
-    fn max_digit(&self, style: TextStyle) -> f32 {
-        if !style.tabular_nums {
-            return 0.;
+        if style.tabular_nums {
+            advances.digit = Some(
+                "0123456789"
+                    .chars()
+                    .map(|c| advances.glyph(c))
+                    .fold(0., f32::max),
+            );
         }
-        "0123456789"
-            .chars()
-            .map(|c| self.glyph_advance(c, style))
-            .fold(0., f32::max)
+        advances
     }
     fn width(&self, value: &str, style: TextStyle) -> f32 {
-        let digit_max = self.max_digit(style);
-        value
-            .chars()
-            .map(|c| self.char_width(c, style, digit_max))
-            .sum()
+        let advances = self.advances(style);
+        value.chars().map(|c| advances.char(c)).sum()
     }
 
     fn lines(&self, value: &str, style: TextStyle, width: f32) -> usize {
-        let digit_max = self.max_digit(style);
-        let advance = |c: char| self.char_width(c, style, digit_max);
+        let advances = self.advances(style);
+        let advance = |c: char| advances.char(c);
         let mut lines = 1;
         let mut used = 0.;
         for word in value.split_inclusive(char::is_whitespace) {
@@ -217,7 +176,43 @@ impl Assets {
     }
 }
 
+/// Glyph advances of one text style.
+struct Advances<'a> {
+    /// Chosen font, body font, then the bundled default.
+    tables: [Option<&'a BTreeMap<char, f32>>; 3],
+    size: f32,
+    base: f32,
+    tracking: f32,
+    /// Shared width of every digit when the style has tabular numbers.
+    digit: Option<f32>,
+}
+impl Advances<'_> {
+    fn glyph(&self, c: char) -> f32 {
+        self.tables
+            .iter()
+            .flatten()
+            .find_map(|table| table.get(&c))
+            .copied()
+            .unwrap_or(if c == ' ' { 0.28 } else { 0.53 })
+            * self.size
+            * self.base
+    }
+    fn char(&self, c: char) -> f32 {
+        if crate::font::invisible(c) {
+            return 0.;
+        }
+        let glyph = match self.digit {
+            Some(digit) if c.is_ascii_digit() => digit,
+            _ => self.glyph(c),
+        };
+        glyph + self.tracking
+    }
+}
+
 pub struct Scene {
+    /// Something decorative moves on its own (weather sky, scrolling title),
+    /// so Home keeps redrawing while it shows.
+    pub live: bool,
     pub draw: Vec<Draw>,
     pub controls: Vec<Control>,
     pub modal: Option<Rect>,
@@ -237,8 +232,9 @@ pub struct Scene {
     pub keep_text: Vec<Range<usize>>,
 }
 impl Scene {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
+            live: false,
             draw: Vec::new(),
             controls: Vec::new(),
             modal: None,
@@ -808,7 +804,7 @@ pub fn scene_with_pill(
             }
             // Direct scene inspections (without a previously composed frame) are
             // fully settled. Real navigation has a previous frame to animate from.
-            if state.last_body.is_empty() {
+            if !state.composed {
                 continue;
             }
             let rect = match command {
@@ -923,6 +919,7 @@ pub fn scene_with_pill(
         });
         if state.ambient_on() {
             out.controls.clear();
+            out.live = false;
         }
         // Clean wallpaper: the clip's name, small, bottom left, as on tvOS.
         let shown = state.ambient_away(4. * AMBIENT_STAGGER);
@@ -956,6 +953,17 @@ pub fn scene_with_pill(
     }
     if state.ha_camera_menu.is_some() {
         smart_camera_menu(&mut out, state, assets);
+    }
+    // Home stands still behind a page or card that covers it.
+    if state.ha_camera.is_some()
+        || state.library.is_some()
+        || state.movie.is_some()
+        || state.game.is_some()
+        || state.album.is_some()
+        || state.widget_detail.is_some()
+        || state.playback.is_some()
+    {
+        out.live = false;
     }
     if state.library.is_some() || state.library_closing.is_some() {
         library_view::library_page(&mut out, state, assets);
@@ -1665,6 +1673,7 @@ fn video_caption(out: &mut Scene, state: &State, assets: &Assets, y: f32, max_w:
         let line = line_box(Rect::new(cx, y, shown_w, rect_h), style);
         if text_w > max_text {
             // Marquee inside the caption width: pause, scroll, pause, restart.
+            out.live = true;
             let travel = text_w - max_text + 24.;
             let speed = 40.;
             let cycle = 2. * 1.6 + travel / speed;
@@ -1965,7 +1974,10 @@ fn home(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime) {
     } else if state.preferences.greeting_style == crate::weather_phrases::GreetingStyle::Rude {
         if let Some(phrase) = &state.rude_weather.current {
             let fraction = state.rude_weather.changed_at.map_or(1., |started| {
-                motion::progress(started.elapsed().as_secs_f32(), 0.42)
+                motion::progress(
+                    started.elapsed().as_secs_f32(),
+                    crate::weather_phrases::FADE_TIME,
+                )
             });
             if fraction < 1.
                 && !state.preferences.reduced_motion
@@ -5121,6 +5133,124 @@ mod tabular_layout_tests {
             let one = assets.width("11:11", style);
             let zero = assets.width("00:00", style);
             assert!((one - zero).abs() < 0.01, "{font:?}: {one} != {zero}");
+        }
+    }
+
+    /// The per-glyph lookup `Advances` replaced, kept as the reference.
+    fn old_width(assets: &Assets, value: &str, style: TextStyle) -> f32 {
+        let display = style.display.unwrap_or(false);
+        let heading = style
+            .heading_override
+            .unwrap_or(assets.active_heading.get());
+        let body = style.text_override.unwrap_or(assets.active_text.get());
+        let family = if display { heading.id() } else { body.id() };
+        let text_weight = match style.weight {
+            550.. => 600,
+            450.. => 500,
+            _ => 400,
+        };
+        let weight = match (display, family) {
+            (false, _) => text_weight,
+            (true, "nunito") if style.weight >= 850 => 900,
+            (true, "nunito" | "archivo" | "inter" | "unbounded") => 800,
+            (true, _) => 700,
+        };
+        let role = if display { "heading" } else { "text" };
+        let prefix = if display { "display-" } else { "" };
+        let base = if display {
+            heading.scale() * assets.heading_pct.get() as f32 / 100.
+        } else {
+            body.scale() * assets.text_pct.get() as f32 / 100.
+        };
+        let get = |maps: &BTreeMap<String, BTreeMap<char, f32>>, key: String, c| {
+            maps.get(&key).and_then(|m| m.get(&c)).copied()
+        };
+        let glyph = |c: char| {
+            get(
+                &assets.catalog_metrics,
+                format!("{family}-{role}-{weight}"),
+                c,
+            )
+            .or_else(|| {
+                let key = format!("{}-text-{text_weight}", body.id());
+                get(&assets.catalog_metrics, key, c)
+            })
+            .or_else(|| get(&assets.metrics, format!("{prefix}{}", style.weight), c))
+            .unwrap_or(if c == ' ' { 0.28 } else { 0.53 })
+                * style.size
+                * base
+        };
+        let digit = ('0'..='9').map(glyph).fold(0., f32::max);
+        value
+            .chars()
+            .map(|c| {
+                let tabular = style.tabular_nums && c.is_ascii_digit();
+                (if tabular { digit } else { glyph(c) }) + style.tracking * style.size * base
+            })
+            .sum()
+    }
+
+    #[test]
+    fn widths_match_the_per_glyph_lookup_for_every_font_and_weight() {
+        // A distinct advance per table and glyph; each table misses some glyphs
+        // so every fallback step is exercised.
+        let table = |seed: usize, skip: u32| -> BTreeMap<char, f32> {
+            (0x20u32..0x7f)
+                .filter(|c| c % skip != 0)
+                .filter_map(char::from_u32)
+                .map(|c| (c, 0.2 + seed as f32 * 0.001 + c as u32 as f32 * 0.003))
+                .collect()
+        };
+        let mut catalog_metrics = BTreeMap::new();
+        for (i, font) in HeadingFont::ALL.into_iter().enumerate() {
+            for weight in [700, 800, 900] {
+                let key = format!("{}-heading-{weight}", font.id());
+                catalog_metrics.insert(key, table(i * 3 + weight / 100, 3));
+            }
+        }
+        for (i, font) in TextFont::ALL.into_iter().enumerate() {
+            for weight in [400, 500, 600] {
+                let key = format!("{}-text-{weight}", font.id());
+                catalog_metrics.insert(key, table(100 + i * 3 + weight / 100, 5));
+            }
+        }
+        let mut metrics = BTreeMap::new();
+        for weight in [400, 500, 600, 700, 800] {
+            metrics.insert(format!("{weight}"), table(200 + weight / 100, 7));
+            metrics.insert(format!("display-{weight}"), table(300 + weight / 100, 7));
+        }
+        let assets = Assets {
+            root: PathBuf::new(),
+            version: "test".into(),
+            metrics,
+            catalog_metrics,
+            active_heading: Cell::new(HeadingFont::default()),
+            active_text: Cell::new(TextFont::default()),
+            heading_pct: Cell::new(115),
+            text_pct: Cell::new(90),
+            artwork: crate::app_artwork::Service::new(false),
+        };
+        for heading in HeadingFont::ALL {
+            for body in TextFont::ALL {
+                assets.active_heading.set(heading);
+                assets.active_text.set(body);
+                for weight in [350, 400, 450, 500, 550, 600, 700, 800, 850, 900] {
+                    for display in [false, true] {
+                        let style = TextStyle::new(27.)
+                            .weight(weight)
+                            .display(display)
+                            .tracking(-0.02);
+                        for style in [style, style.tabular()] {
+                            let value = "Home 12:45 · Réglages ~ {x}";
+                            assert_eq!(
+                                assets.width(value, style).to_bits(),
+                                old_width(&assets, value, style).to_bits(),
+                                "{heading:?} {body:?} {weight} {display}"
+                            );
+                        }
+                    }
+                }
+            }
         }
     }
 }

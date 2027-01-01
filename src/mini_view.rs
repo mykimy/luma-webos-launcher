@@ -83,6 +83,7 @@ pub(super) fn mini_player(out: &mut Scene, state: &State, assets: &Assets) {
     let line = Rect::new(tx, pill.y + 9., tw, 30.);
     let focused = ROW.contains(&state.focus);
     if width > tw && focused && !state.preferences.reduced_motion {
+        out.live = true;
         let t = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0., |d| d.as_secs_f64() as f32);

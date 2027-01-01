@@ -341,6 +341,8 @@ fn city_line(out: &mut Scene, state: &State, assets: &Assets, x: f32, y: f32, ma
 }
 fn sky_plate(out: &mut Scene, state: &State, assets: &Assets, r: Rect, radius: f32, mood: Mood) {
     out.shadow(r, radius, 24., 8., 0.16);
+    // Scrolled under the header it is clipped away: nothing to animate.
+    out.live |= r.y + r.h > MAIN_TOP;
     // The sky is translucent: frost under it so the wallpaper never shows through sharp.
     out.frost(r, radius);
     crate::weather_sky::draw(

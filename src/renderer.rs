@@ -1,7 +1,7 @@
 //! A small GLES2-compatible GPU painter. Rust owns vector glyphs and the draw list;
 //! SDL only supplies the context. No browser, LVGL or Qt runtime.
 use crate::{
-    font::Font,
+    font::{Font, invisible},
     raster::{Size, Viewport},
     state::Rect,
     typography::{HeadingFont, TextFont},
@@ -364,10 +364,56 @@ struct Batch {
     round: Option<(Rect, f32)>,
 }
 
+/// Where a linked program keeps its uniforms. They never move, and asking the
+/// driver again for every text and icon of a frame is slow.
+struct PaintUniforms {
+    texture: GLint,
+    aa: GLint,
+    edge_fade: GLint,
+    round_clip: GLint,
+    round_radius: GLint,
+}
+impl PaintUniforms {
+    fn of(program: GLuint) -> Self {
+        Self {
+            texture: uniform(program, c"u_texture"),
+            aa: uniform(program, c"u_aa"),
+            edge_fade: uniform(program, c"u_edge_fade"),
+            round_clip: uniform(program, c"u_round_clip"),
+            round_radius: uniform(program, c"u_round_radius"),
+        }
+    }
+}
+/// The same for the icon and text programs.
+struct MeshUniforms {
+    transform: GLint,
+    pixel_scale: GLint,
+    tint: GLint,
+    edge_fade: GLint,
+    fringe: GLint,
+}
+impl MeshUniforms {
+    fn of(program: GLuint) -> Self {
+        Self {
+            transform: uniform(program, c"u_transform"),
+            pixel_scale: uniform(program, c"u_pixel_scale"),
+            tint: uniform(program, c"u_tint"),
+            edge_fade: uniform(program, c"u_edge_fade"),
+            fringe: uniform(program, c"u_fringe"),
+        }
+    }
+}
+fn uniform(program: GLuint, name: &CStr) -> GLint {
+    unsafe { gl::GetUniformLocation(program, name.as_ptr()) }
+}
+
 pub struct Renderer {
     program: GLuint,
     vector_program: GLuint,
     text_program: GLuint,
+    paint: PaintUniforms,
+    vector_uniforms: MeshUniforms,
+    text_uniforms: MeshUniforms,
     buffer: GLuint,
     vao: GLuint,
     white: Texture,
@@ -401,6 +447,8 @@ pub struct Renderer {
     // 4 text, 8 vectors, 16 full-screen underlays). Zero in normal sessions.
     prof_skip: u8,
     prof_finish: bool,
+    // Or the `profile-gl` file on the TV, looked for once at start.
+    trace_gl: bool,
     // LUMA_PROF_OLD: draw without the fill-rate savings, for A/B timing.
     prof_old: bool,
     // Areas that opaque draws later in this frame will overwrite (see render).
@@ -409,7 +457,7 @@ pub struct Renderer {
     frost_pixels: HashMap<String, Vec<u8>>,
     // Latest uploaded snapshot path of each Home Assistant camera.
     cameras: HashMap<String, String>,
-    // A camera snapshot was uploaded since main last asked.
+    // A picture finished decoding, or is fading in, since main last asked.
     fresh: bool,
     /// When each title-card picture finished decoding: it fades in instead
     /// of popping onto the screen.
@@ -505,10 +553,14 @@ impl Renderer {
             gl::PixelStorei(gl::UNPACK_ALIGNMENT, 1);
         }
         let white = texture(1, 1, &[255; 4]);
+        let prof_finish = std::env::var_os("LUMA_PROF_FINISH").is_some_and(|v| v == "1");
         Ok(Self {
             program,
             vector_program,
             text_program,
+            paint: PaintUniforms::of(program),
+            vector_uniforms: MeshUniforms::of(vector_program),
+            text_uniforms: MeshUniforms::of(text_program),
             buffer,
             vao,
             white,
@@ -549,7 +601,10 @@ impl Renderer {
                 .ok()
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(0),
-            prof_finish: std::env::var_os("LUMA_PROF_FINISH").is_some_and(|v| v == "1"),
+            prof_finish,
+            trace_gl: prof_finish
+                || (cfg!(feature = "webos")
+                    && Path::new("/media/developer/com.denisefremov.luma/profile-gl").exists()),
             prof_old: std::env::var_os("LUMA_PROF_OLD").is_some_and(|v| v == "1"),
             holes: Vec::new(),
             frost_pixels: HashMap::new(),
@@ -926,13 +981,14 @@ impl Renderer {
         let (mut needs_cjk, mut needs_hangul) = (false, false);
         for c in text.chars() {
             if !c.is_ascii_control()
+                && !invisible(c)
                 && self.fonts[&font_id].lookup_glyph_index(c) == 0
                 && (!text_ready || self.fonts[&text_id].lookup_glyph_index(c) == 0)
                 && (!legacy_ready || self.fonts[&legacy_id].lookup_glyph_index(c) == 0)
             {
                 if is_hangul(c) {
                     needs_hangul = true;
-                } else {
+                } else if in_cjk_font(c) {
                     needs_cjk = true;
                 }
             }
@@ -951,7 +1007,7 @@ impl Renderer {
                 legacy_id
             } else if is_hangul(c) {
                 if hangul_ready { hangul_id } else { font_id }
-            } else if cjk_ready {
+            } else if cjk_ready && in_cjk_font(c) {
                 cjk_id
             } else {
                 font_id
@@ -973,7 +1029,7 @@ impl Renderer {
             0.
         };
         let advance = |c: char| {
-            if c == '\n' {
+            if c == '\n' || invisible(c) {
                 0.
             } else if style.tabular_nums && c.is_ascii_digit() {
                 max_digit + tracking
@@ -1084,8 +1140,14 @@ impl Renderer {
         let mut failures = 0;
         let multisampled = self.stats.multisample_samples > 1;
         for (c, x, baseline, selected) in placed {
-            if self.fonts[&selected].lookup_glyph_index(c) == 0 && !c.is_whitespace() {
-                missing_glyphs += 1;
+            if invisible(c) {
+                continue;
+            }
+            // No font has it (an emoji): leave a gap. What a font draws for a
+            // missing glyph is a box, or nothing, depending on the font.
+            if self.fonts[&selected].lookup_glyph_index(c) == 0 {
+                missing_glyphs += usize::from(!c.is_whitespace());
+                continue;
             }
             match self.glyph(c, selected) {
                 Ok(geometry) => {
@@ -1211,14 +1273,19 @@ impl Renderer {
         let path = match camera_key(&path) {
             // Snapshots decode off the GL thread; until the new one is in, the
             // camera keeps showing its previous snapshot.
-            Some(camera) if !self.textures.contains_key(&path) => {
-                if !self.stills.pending.contains(&path)
+            Some(camera) if !matches!(self.textures.get(&path), Some(Some(_))) => {
+                // A snapshot that failed to decode has an empty entry: asking
+                // again would fail again, on every redraw.
+                if !self.textures.contains_key(&path)
+                    && !self.stills.pending.contains(&path)
                     && self.stills.requests.send((path.clone(), false)).is_ok()
                 {
                     self.stills.pending.insert(path.clone());
                 }
                 match self.cameras.get(camera) {
-                    Some(previous) if self.textures.contains_key(previous) => previous.clone(),
+                    Some(previous) if matches!(self.textures.get(previous), Some(Some(_))) => {
+                        previous.clone()
+                    }
                     _ => return,
                 }
             }
@@ -1299,6 +1366,7 @@ impl Renderer {
     fn upload_posters(&mut self) {
         while let Ok((path, decoded)) = self.posters.replies.try_recv() {
             self.posters.pending.remove(&path);
+            self.fresh = true;
             let uploaded = decoded.map(|pixels| {
                 let mut t = texture(pixels.width(), pixels.height(), pixels.as_raw());
                 t.frame = self.frame;
@@ -1310,7 +1378,6 @@ impl Renderer {
             if uploaded.is_some() && is_poster_cache(&path) {
                 self.appeared
                     .insert(path.clone(), std::time::Instant::now());
-                self.fresh = true;
             }
             self.textures.insert(path, uploaded);
         }
@@ -1323,8 +1390,13 @@ impl Renderer {
             .iter()
             .flat_map(|path| [path.clone(), format!("{path}#frost")])
             .collect();
+        // Each clip shown leaves a 130 KB copy; the rotation has hundreds.
+        let pinned = &self.stills.pinned;
+        self.frost_pixels
+            .retain(|path, _| pinned.contains(path) || !is_video_still(path));
         for path in paths {
-            let resident = self.textures.contains_key(path)
+            let resident = self.frost_pixels.contains_key(path)
+                && self.textures.contains_key(path)
                 && self.textures.contains_key(&format!("{path}#frost"));
             if resident || self.stills.pending.contains(path) {
                 continue;
@@ -1347,20 +1419,26 @@ impl Renderer {
                 break;
             };
             self.stills.pending.remove(&path);
+            // Even when it failed: the screen stops waiting for it.
+            self.fresh = true;
+            let camera = camera_key(&path);
+            if let Some(camera) = camera {
+                forget_failed_snapshots(&mut self.textures, camera);
+            }
             let Some((full, frost)) = decoded else {
+                if camera.is_some() {
+                    eprintln!("Camera snapshot {path}: cannot decode");
+                    self.textures.insert(path, None);
+                }
                 continue;
             };
-            if let Some(camera) = camera_key(&path) {
+            if let Some(camera) = camera {
                 // A newer snapshot replaces the camera's previous one.
                 if let Some(old) = self.cameras.insert(camera.to_owned(), path.clone())
                     && old != path
                 {
                     self.textures.remove(&old);
                 }
-                self.fresh = true;
-            }
-            if is_poster_cache(&path) {
-                self.fresh = true;
             }
             if let Some(frost) = frost {
                 self.frost_pixels
@@ -1373,6 +1451,36 @@ impl Renderer {
             let mut uploaded = texture(full.width(), full.height(), full.as_raw());
             uploaded.frame = self.frame;
             self.textures.insert(path, Some(uploaded));
+        }
+    }
+
+    /// Luma has been in the background for a while: free everything that can be
+    /// built again, for the app in front. The next frame reloads what it shows.
+    pub fn release(&mut self) {
+        // The current camera pictures stay: their files may be gone by then.
+        // So does the blur on screen: 130 KB that take a full decode to redo.
+        let (cameras, frame) = (&self.cameras, self.frame);
+        self.textures.retain(|path, texture| {
+            cameras.values().any(|current| current == path)
+                || (path.contains("#frost") && texture.as_ref().is_some_and(|t| t.frame == frame))
+        });
+        let textures = &self.textures;
+        self.frost_pixels
+            .retain(|path, _| textures.contains_key(&format!("{path}#frost")));
+        self.stills.pinned.clear();
+        self.appeared.clear();
+        self.glyphs = HashMap::new();
+        self.text_runs = HashMap::new();
+        self.vectors = HashMap::new();
+        self.batches = Vec::new();
+        self.vertices = Vec::new();
+        // The Chinese and Korean fallbacks; the others serve every screen.
+        self.fonts.retain(|id, _| !is_fallback_font(*id));
+        unsafe {
+            // Let the driver act on the deletions: no frame will follow.
+            gl::Flush();
+            #[cfg(all(target_os = "linux", target_env = "gnu"))]
+            libc::malloc_trim(0);
         }
     }
 
@@ -1409,7 +1517,12 @@ impl Renderer {
         !self.stills.pending.is_empty() || !self.posters.pending.is_empty()
     }
 
-    /// A camera snapshot arrived since the last call: the scene needs a redraw.
+    /// The last frame drew a picture that is still fading in.
+    pub fn fading(&self) -> bool {
+        self.fresh
+    }
+
+    /// A picture arrived since the last call: the scene needs a redraw.
     pub fn take_fresh(&mut self) -> bool {
         self.upload_stills(None);
         self.upload_posters();
@@ -1673,28 +1786,10 @@ impl Renderer {
         }
         unsafe {
             gl::UseProgram(self.program);
-            gl::Uniform1i(
-                gl::GetUniformLocation(self.program, c"u_texture".as_ptr()),
-                0,
-            );
-            gl::Uniform4f(
-                gl::GetUniformLocation(self.program, c"u_edge_fade".as_ptr()),
-                0.,
-                0.,
-                0.,
-                0.,
-            );
-            gl::Uniform4f(
-                gl::GetUniformLocation(self.program, c"u_round_clip".as_ptr()),
-                0.,
-                0.,
-                0.,
-                0.,
-            );
-            gl::Uniform1f(
-                gl::GetUniformLocation(self.program, c"u_aa".as_ptr()),
-                0.425,
-            );
+            gl::Uniform1i(self.paint.texture, 0);
+            gl::Uniform4f(self.paint.edge_fade, 0., 0., 0., 0.);
+            gl::Uniform4f(self.paint.round_clip, 0., 0., 0., 0.);
+            gl::Uniform1f(self.paint.aa, 0.425);
             gl::ActiveTexture(gl::TEXTURE0);
             gl::BindTexture(gl::TEXTURE_2D, self.effects_texture);
             gl::BindBuffer(gl::ARRAY_BUFFER, self.buffer);
@@ -2000,10 +2095,7 @@ impl Renderer {
         let refresh = stamp.is_some() && stamp != self.effects_stamp;
         // Explicit opt-in marker: only diagnostic runs serialize the GPU with glFinish.
         // Never incur synchronization stalls in a normal TV session.
-        let trace_gl = self.prof_finish
-            || (cfg!(feature = "webos")
-                && std::path::Path::new("/media/developer/com.denisefremov.luma/profile-gl")
-                    .exists());
+        let trace_gl = self.trace_gl;
         self.stats.cached_effect = hybrid && !refresh;
         let mut original_fbo = 0;
         self.stats.effect_render_ms = 0.;
@@ -2052,14 +2144,8 @@ impl Renderer {
                     gl::DYNAMIC_DRAW,
                 );
                 gl::UseProgram(self.program);
-                gl::Uniform1f(
-                    gl::GetUniformLocation(self.program, c"u_aa".as_ptr()),
-                    0.85 / pixel_scale.max(0.01),
-                );
-                gl::Uniform1i(
-                    gl::GetUniformLocation(self.program, c"u_texture".as_ptr()),
-                    0,
-                );
+                gl::Uniform1f(self.paint.aa, 0.85 / pixel_scale.max(0.01));
+                gl::Uniform1i(self.paint.texture, 0);
                 gl::ActiveTexture(gl::TEXTURE0);
                 let mut paint_bound = false;
                 let mut current_fade = None;
@@ -2094,31 +2180,26 @@ impl Renderer {
                         // The same cheap alpha mask applies to shapes, textures,
                         // icons and text; the unmasked wallpaper remains beneath.
                         let fade = batch.fade.unwrap_or([0., 0., 0., 0.]);
-                        for program in [self.program, self.vector_program, self.text_program] {
+                        for (program, location) in [
+                            (self.program, self.paint.edge_fade),
+                            (self.vector_program, self.vector_uniforms.edge_fade),
+                            (self.text_program, self.text_uniforms.edge_fade),
+                        ] {
                             gl::UseProgram(program);
-                            gl::Uniform4f(
-                                gl::GetUniformLocation(program, c"u_edge_fade".as_ptr()),
-                                fade[0],
-                                fade[1],
-                                fade[2],
-                                fade[3],
-                            );
+                            gl::Uniform4f(location, fade[0], fade[1], fade[2], fade[3]);
                         }
                         let (round, radius) = batch
                             .round
                             .map_or(([0.; 4], 0.), |(r, radius)| ([r.x, r.y, r.w, r.h], radius));
                         gl::UseProgram(self.program);
                         gl::Uniform4f(
-                            gl::GetUniformLocation(self.program, c"u_round_clip".as_ptr()),
+                            self.paint.round_clip,
                             round[0],
                             round[1],
                             round[2],
                             round[3],
                         );
-                        gl::Uniform1f(
-                            gl::GetUniformLocation(self.program, c"u_round_radius".as_ptr()),
-                            radius,
-                        );
+                        gl::Uniform1f(self.paint.round_radius, radius);
                         current_fade = Some((batch.fade, batch.round));
                         paint_bound = false;
                     }
@@ -2312,11 +2393,17 @@ impl Renderer {
 
     fn draw_mesh(&self, program: GLuint, mesh: &vector::Mesh, transform: [f32; 4], tint: Color) {
         let viewport = self.stats.viewport;
+        let text = program == self.text_program;
+        let uniforms = if text {
+            &self.text_uniforms
+        } else {
+            &self.vector_uniforms
+        };
         unsafe {
             gl::UseProgram(program);
-            if program == self.text_program {
+            if text {
                 gl::Uniform1f(
-                    gl::GetUniformLocation(program, c"u_fringe".as_ptr()),
+                    uniforms.fringe,
                     if self.stats.multisample_samples > 1 {
                         0.
                     } else {
@@ -2340,24 +2427,18 @@ impl Renderer {
                 offset += size as usize;
             }
             gl::Uniform4f(
-                gl::GetUniformLocation(program, c"u_transform".as_ptr()),
+                uniforms.transform,
                 transform[0],
                 transform[1],
                 transform[2],
                 transform[3],
             );
             gl::Uniform2f(
-                gl::GetUniformLocation(program, c"u_pixel_scale".as_ptr()),
+                uniforms.pixel_scale,
                 viewport.width as f32 / 1920.,
                 viewport.height as f32 / 1080.,
             );
-            gl::Uniform4f(
-                gl::GetUniformLocation(program, c"u_tint".as_ptr()),
-                tint[0],
-                tint[1],
-                tint[2],
-                tint[3],
-            );
+            gl::Uniform4f(uniforms.tint, tint[0], tint[1], tint[2], tint[3]);
             gl::DrawArrays(gl::TRIANGLES, 0, mesh.vertices);
         }
     }
@@ -2563,6 +2644,13 @@ fn tint_over(under: Color, over: Color) -> Color {
 fn opaque_frost(path: &str) -> Option<&str> {
     path.strip_suffix("#frost").filter(|source| is_jpeg(source))
 }
+/// First frame of a wallpaper clip, as `view::video_still_path` names it.
+fn is_video_still(path: &str) -> bool {
+    Path::new(path)
+        .parent()
+        .and_then(Path::file_name)
+        .is_some_and(|folder| folder == "video-stills")
+}
 fn is_jpeg(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
     lower.ends_with(".jpg") || lower.ends_with(".jpeg")
@@ -2575,6 +2663,11 @@ fn camera_key(path: &str) -> Option<&str> {
     }
     Some(file.rsplit_once('-')?.0)
 }
+/// Each snapshot has its own numbered file, so once a newer one is in, the
+/// empty entries of this camera's unreadable ones are of no use.
+fn forget_failed_snapshots<T>(textures: &mut HashMap<String, Option<T>>, camera: &str) {
+    textures.retain(|path, texture| texture.is_some() || camera_key(path) != Some(camera));
+}
 /// Seconds a freshly decoded title-card picture takes to fade in.
 const IMAGE_FADE: f32 = 0.3;
 
@@ -2585,11 +2678,7 @@ fn log_image_timing(path: &str, started: std::time::Instant, decoded: Option<&im
     let Some(folder) = Path::new(path).parent().and_then(Path::parent) else {
         return;
     };
-    let Ok(mut log) = std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(folder.join("luma-images.log"))
-    else {
+    let Ok(mut log) = crate::storage::append_log(&folder.join("luma-images.log")) else {
         return;
     };
     let size = decoded.map_or("failed".to_owned(), |i| {
@@ -2635,6 +2724,12 @@ fn is_hangul(c: char) -> bool {
             | '\u{AC00}'..='\u{D7A3}'
             | '\u{D7B0}'..='\u{D7FF}'
     )
+}
+
+/// What font-cjk can hold at all (see tools/font-weights.py): an emoji is not
+/// in it, so it must not load it.
+fn in_cjk_font(c: char) -> bool {
+    matches!(c, '\0'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}' | '\u{FF00}'..='\u{FFEF}')
 }
 
 /// Encoding stays disjoint from the original Inter and Noto CJK IDs.
@@ -2691,6 +2786,11 @@ fn catalog_font_id(family: &str, heading: bool, weight: u16) -> u16 {
     20000 + index * 1000 + face
 }
 
+/// The large Chinese and Korean fonts.
+fn is_fallback_font(id: u16) -> bool {
+    (2000..20000).contains(&id)
+}
+
 fn load_font(directory: &Path, id: u16) -> Result<Font, String> {
     let name = if id >= 20000 {
         let index = ((id - 20000) / 1000) as usize;
@@ -2739,9 +2839,8 @@ fn load_font(directory: &Path, id: u16) -> Result<Font, String> {
     };
     let path = directory.join(&name);
     let started = Instant::now();
-    let bytes = std::fs::read(&path)
+    let font = Font::open(&path, is_fallback_font(id))
         .map_err(|e| format!("Font {}: {e}. Regenerate native assets.", path.display()))?;
-    let font = Font::from_bytes(bytes).map_err(|e| format!("Font {}: {e}", path.display()))?;
     if cfg!(feature = "webos") {
         eprintln!(
             "Luma font: {name} loaded in {} ms",
@@ -2897,4 +2996,48 @@ pub(crate) fn open_image(path: impl AsRef<Path>) -> image::ImageResult<image::Dy
     image::ImageReader::open(path)?
         .with_guessed_format()?
         .decode()
+}
+
+#[cfg(test)]
+mod frost_tests {
+    #[test]
+    fn only_clip_stills_are_dropped_from_the_frost_copies() {
+        assert!(super::is_video_still("/app/video-stills/12.jpg"));
+        assert!(!super::is_video_still("/app/video-thumbnails/12.jpg"));
+        assert!(!super::is_video_still("/app/wallpapers/dunes.jpg"));
+    }
+
+    #[test]
+    fn a_newer_snapshot_clears_only_its_own_cameras_failures() {
+        let file = |name: &str| format!("/app/ha-camera-cache/{name}.jpg");
+        let mut textures = std::collections::HashMap::from([
+            (file("camera.door-6"), Some(())),
+            (file("camera.door-7"), None),
+            (file("camera.yard-7"), None),
+            ("/app/posters/7.jpg".to_owned(), None),
+        ]);
+        super::forget_failed_snapshots(&mut textures, "camera.door");
+        assert!(!textures.contains_key(&file("camera.door-7")));
+        assert_eq!(textures.len(), 3);
+    }
+
+    #[test]
+    fn emoji_do_not_load_the_chinese_font() {
+        for c in ['中', 'あ', '、', '★', '！', '豈'] {
+            assert!(super::in_cjk_font(c), "{c}");
+        }
+        for c in ['😀', '🎬', '\u{FE0F}', '한'] {
+            assert!(!super::in_cjk_font(c), "{c}");
+        }
+    }
+
+    #[test]
+    fn joiners_and_variation_selectors_are_invisible() {
+        for c in ['\u{FE0F}', '\u{200D}'] {
+            assert!(super::invisible(c));
+        }
+        for c in ['A', ' ', '中', '❤', '😀'] {
+            assert!(!super::invisible(c), "{c}");
+        }
+    }
 }

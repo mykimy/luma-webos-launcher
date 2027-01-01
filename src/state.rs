@@ -520,6 +520,10 @@ pub struct State {
     /// Rubber-band kick at a scroll edge: axis, signed size, start.
     pub bounce: Option<(BounceAxis, f32, Instant)>,
     pub scroll_last: Instant,
+    /// When `tick` last ran, to redraw once as a deadline passes.
+    ticked: Instant,
+    /// An animation was running at the last `tick`: its end needs one more frame.
+    was_animating: bool,
     pub focus_tweens: HashMap<Target, FocusTween>,
     pub rendered_page: Page,
     pub rendered_section: usize,
@@ -528,15 +532,13 @@ pub struct State {
     pub previous_panel_layer: Option<(Vec<Draw>, Instant, bool)>,
     pub previous_sidebar_layer: Option<(Vec<Draw>, Instant)>,
     /// Preview identities for the crossfade (0: static preview).
-    pub last_sidebar_key: u64,
     pub previous_sidebar_key: u64,
     /// Settings shows an animated illustration that needs every frame.
     pub settings_art_live: bool,
     pub previous_overlay_layer: Option<(Vec<Draw>, Instant)>,
-    pub last_body: Vec<Draw>,
-    pub last_panel: Vec<Draw>,
-    pub last_sidebar: Vec<Draw>,
-    pub last_overlay: Vec<Draw>,
+    /// A frame was composed before this one, so navigation has something to
+    /// animate from.
+    pub composed: bool,
     pub first_home: bool,
     pub overlay: Option<Overlay>,
     pub moving: Option<String>,
@@ -721,14 +723,12 @@ impl State {
             previous_page_layer: None,
             previous_panel_layer: None,
             previous_sidebar_layer: None,
-            last_sidebar_key: 0,
             previous_sidebar_key: 0,
             settings_art_live: false,
             previous_overlay_layer: None,
-            last_body: Vec::new(),
-            last_panel: Vec::new(),
-            last_sidebar: Vec::new(),
-            last_overlay: Vec::new(),
+            composed: false,
+            ticked: Instant::now(),
+            was_animating: false,
             first_home: true,
             overlay: None,
             moving: None,
@@ -896,9 +896,75 @@ impl State {
             .map(|e| e.id.clone())
             .collect()
     }
+    /// The entities the current screen draws, to tell whether an update is
+    /// worth a redraw. `None`: not worked out here, always redraw.
+    fn ha_shown(&self) -> Option<Vec<crate::smart_home::Entity>> {
+        use crate::widgets_state::{smart_camera, smart_devices, smart_sensor};
+        if self.page == Page::Settings
+            || self.overlay.is_some()
+            || self.ha_camera.is_some()
+            || self.ha_camera_menu.is_some()
+            || self.widget_detail.is_some()
+            || self.widget_edit.is_some()
+        {
+            return None;
+        }
+        let all = &self.ha_entities;
+        let mut shown = Vec::new();
+        if self.page == Page::SmartHome {
+            for section in 0..3 {
+                shown.extend(self.ha_tab(section));
+            }
+            // The summary chips also count what is not picked for the tab.
+            shown.extend(all.iter().filter(|e| {
+                matches!(e.domain.as_str(), "light" | "lock" | "binary_sensor") && e.useful()
+            }));
+            shown.extend(all.iter().find(|e| {
+                e.domain == "sensor" && matches!(e.unit.as_str(), "°C" | "°F") && e.useful()
+            }));
+            shown.extend(
+                all.iter()
+                    .find(|e| e.domain == "alarm_control_panel" && !e.hidden),
+            );
+        } else if self.page == Page::Home
+            && self.preferences.widgets.uses(crate::widgets::Kind::Smart)
+        {
+            shown.extend(smart_devices(self));
+            shown.extend(smart_camera(self));
+            shown.extend(smart_sensor(self));
+            shown.extend(all.iter().filter(|e| e.domain == "light" && !e.hidden));
+        }
+        Some(shown.into_iter().cloned().collect())
+    }
+    /// Home shows which HDMI inputs send a picture: a header circle in Auto
+    /// mode, or the HDMI widget.
+    pub fn signals_shown(&self) -> bool {
+        let inputs = &self.inventory.inputs;
+        !inputs.is_empty()
+            && (self.preferences.widgets.uses(crate::widgets::Kind::Hdmi)
+                || inputs.iter().any(|input| {
+                    self.preferences
+                        .input_modes
+                        .get(&input.id)
+                        .copied()
+                        .unwrap_or_default()
+                        == InputMode::Auto
+                }))
+    }
     pub fn accept_ha(&mut self, update: crate::smart_home::Update) {
         match update {
-            crate::smart_home::Update::States(entities) => self.ha_entities = entities,
+            crate::smart_home::Update::States(entities) => {
+                if entities == self.ha_entities {
+                    return;
+                }
+                let first = self.ha_entities.is_empty() != entities.is_empty();
+                let before = self.ha_shown();
+                self.ha_entities = entities;
+                // A busy home reports sensors all day; most are not on screen.
+                if !first && before.is_some() && before == self.ha_shown() {
+                    return;
+                }
+            }
             crate::smart_home::Update::Connected => self.ha_online = true,
             crate::smart_home::Update::QrReady {
                 authorize,
@@ -1326,6 +1392,29 @@ impl State {
             self.notice = None;
             self.dirty = true;
         }
+        // These two only wait: nothing moves until the deadline, so they ask
+        // for a single frame then instead of keeping the event loop awake.
+        let now = Instant::now();
+        let camera_due = self.ha_camera_opened + Duration::from_secs_f32(CAMERA_WAIT);
+        if self.ha_camera.is_some() && self.ticked < camera_due && now >= camera_due {
+            self.dirty = true;
+        }
+        self.ticked = now;
+        if self
+            .ha_scene_fired
+            .as_ref()
+            .is_some_and(|(_, at)| at.elapsed().as_secs_f32() >= SCENE_FIRED)
+        {
+            self.ha_scene_fired = None;
+            self.dirty = true;
+        }
+        // While `animating` the event loop does not sleep and only VSync paces
+        // it, so every pass must draw; the last one draws the settled state.
+        let animating = self.animating();
+        if animating || self.was_animating {
+            self.dirty = true;
+        }
+        self.was_animating = animating;
     }
 
     pub fn show_smart_tab(&self) -> bool {
@@ -1383,15 +1472,11 @@ impl State {
             .is_some_and(|(_, _, start)| start.elapsed().as_secs_f32() < 0.2)
             || self.previous_background.is_some()
             || self.panel_started.is_some()
-            || (self
-                .ha_camera
-                .as_ref()
-                .is_some_and(|id| !self.ha_snapshots.contains_key(id))
-                && self.ha_camera_opened.elapsed().as_secs_f32() < CAMERA_WAIT + 0.5)
-            || self
-                .ha_scene_fired
-                .as_ref()
-                .is_some_and(|(_, at)| at.elapsed().as_secs_f32() < SCENE_FIRED)
+            || (!self.preferences.reduced_motion
+                && self.widget_detail.is_some()
+                && self
+                    .widget_detail_started
+                    .is_some_and(|at| at.elapsed().as_secs_f32() < motion::PANEL_IN))
             || self.previous_page_layer.is_some()
             || self.previous_panel_layer.is_some()
             || self.previous_sidebar_layer.is_some()
@@ -1402,6 +1487,10 @@ impl State {
             || self.stack_return.is_some()
             || self.movie_animating()
             || self.game_animating()
+            || (!self.preferences.reduced_motion && self.game_closing.is_some())
+            || self.ambient_animating()
+            || self.video_transition_started.is_some()
+            || self.greeting_fading()
             || self.album_animating()
             || self.album_closing.is_some()
             || self.library.as_ref().is_some_and(|l| l.animating())
@@ -5153,6 +5242,19 @@ impl State {
             }
             _ => 0.,
         }
+    }
+
+    /// The headline on Home is crossfading to a new phrase.
+    fn greeting_fading(&self) -> bool {
+        use crate::weather_phrases::{FADE_TIME, GreetingStyle};
+        self.page == Page::Home
+            && self.preferences.show_greeting
+            && self.preferences.greeting_style == GreetingStyle::Rude
+            && !self.preferences.reduced_motion
+            && self
+                .rude_weather
+                .changed_at
+                .is_some_and(|at| at.elapsed().as_secs_f32() < FADE_TIME)
     }
 
     fn ambient_animating(&self) -> bool {
