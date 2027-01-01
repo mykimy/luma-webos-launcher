@@ -248,6 +248,8 @@ pub struct Preferences {
     pub video_sources_mask: u8,
     pub video_excluded: BTreeSet<String>,
     pub video_shuffle: bool,
+    /// Clip name under the Home headline, with its ‹ › and OK controls.
+    pub show_video_name: bool,
     pub video_shuffle_seed: u64,
     pub show_home_names: bool,
     pub show_app_names: bool,
@@ -316,6 +318,7 @@ impl Default for Preferences {
             video_sources_mask: crate::video_catalog::ALL_SOURCES,
             video_excluded: BTreeSet::new(),
             video_shuffle: true,
+            show_video_name: true,
             video_shuffle_seed: 0,
             show_home_names: false,
             show_app_names: true,

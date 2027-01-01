@@ -1601,10 +1601,10 @@ pub(crate) fn section_title(out: &mut Scene, assets: &Assets, label: &str, y: f3
 }
 
 /// Variant D: a quiet caption under the headline. Hidden (space kept) when the
-/// clip has no name; on focus a capsule with ‹ › appears.
+/// clip has no name or the setting is off; on focus a capsule with ‹ › appears.
 fn video_caption(out: &mut Scene, state: &State, assets: &Assets, y: f32, max_w: f32) {
     let rect_h = 48.;
-    if state.preferences.background != "video" {
+    if state.preferences.background != "video" || !state.preferences.show_video_name {
         return;
     }
     let video = crate::video_catalog::all().get(state.preferences.video_index);

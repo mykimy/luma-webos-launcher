@@ -572,7 +572,7 @@ fn root(out: &mut Scene, state: &State, assets: &Assets) {
     }
 }
 fn wallpaper(out: &mut Scene, state: &State, assets: &Assets) {
-    let h = 640.;
+    let h = 732.;
     panels(out, h);
     let selected = crate::video_catalog::selected(&state.preferences.video_excluded);
     let items = [
@@ -606,6 +606,16 @@ fn wallpaper(out: &mut Scene, state: &State, assets: &Assets) {
             },
             false,
         ),
+        (
+            Target::VideoName,
+            "Show video name",
+            if state.preferences.show_video_name {
+                "On".to_owned()
+            } else {
+                "Off".to_owned()
+            },
+            false,
+        ),
         (Target::VideoNext, "Play Next Clip", String::new(), true),
     ];
     for (i, (target, name, value, arrow)) in items.into_iter().enumerate() {
@@ -625,7 +635,7 @@ fn wallpaper(out: &mut Scene, state: &State, assets: &Assets) {
             },
         );
     }
-    let help_y = TOP + S24 + 4. * STEP + S16;
+    let help_y = list_cell(4).y + ROW_HEIGHT + S16;
     out.shape(
         Rect::new(RIGHT + S24, help_y, WIDTH - S48, 120.),
         CELL_RADIUS,

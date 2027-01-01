@@ -90,6 +90,7 @@ pub enum Target {
     VideoFilter(usize),
     VideoToggle,
     VideoShuffle,
+    VideoName,
     VideoGroup(usize),
     VideoSource(usize),
     AccentChoice(usize),
@@ -2128,12 +2129,35 @@ impl State {
         self.dirty = true;
     }
 
+    /// Left plays the previous clip of the rotation, anything else the next one.
+    fn step_video(&mut self, direction: Direction) -> Vec<Effect> {
+        let excluded = &self.preferences.video_excluded;
+        let shuffle = self.preferences.video_shuffle;
+        let seed = self.preferences.video_shuffle_seed;
+        let current = self.preferences.video_index;
+        let next = if matches!(direction, Direction::Left) {
+            crate::video_catalog::prev_index(current, excluded, shuffle, seed)
+        } else {
+            crate::video_catalog::next_index(current, excluded, shuffle, seed)
+        };
+        let Some(next) = next else {
+            return vec![];
+        };
+        self.preferences.video_index = next;
+        self.dirty = true;
+        vec![Effect::Save]
+    }
+
     pub fn direction(&mut self, direction: Direction, controls: &[Control]) -> Vec<Effect> {
         if self.ambient_on() {
             // Left and Right flip the clip, as on the caption; the rest wakes.
             if matches!(direction, Direction::Left | Direction::Right)
                 && self.preferences.background == "video"
             {
+                if !self.preferences.show_video_name {
+                    // No caption to focus: the clip changes, focus stays put.
+                    return self.step_video(direction);
+                }
                 self.focus = Target::VideoTitle;
             } else {
                 self.leave_ambient();
@@ -2414,21 +2438,7 @@ impl State {
             }
             if self.page == Page::Home && self.focus == Target::VideoTitle {
                 match direction {
-                    Direction::Left | Direction::Right => {
-                        let excluded = &self.preferences.video_excluded;
-                        let shuffle = self.preferences.video_shuffle;
-                        let seed = self.preferences.video_shuffle_seed;
-                        let current = self.preferences.video_index;
-                        let next = if matches!(direction, Direction::Right) {
-                            crate::video_catalog::next_index(current, excluded, shuffle, seed)
-                        } else {
-                            crate::video_catalog::prev_index(current, excluded, shuffle, seed)
-                        };
-                        if let Some(next) = next {
-                            self.preferences.video_index = next;
-                            return vec![Effect::Save];
-                        }
-                    }
+                    Direction::Left | Direction::Right => return self.step_video(direction),
                     Direction::Up => self.focus(Target::Nav(0), controls),
                     Direction::Down => {
                         if let Some(app) = self.apps().first() {
@@ -4576,6 +4586,10 @@ impl State {
             }
             Target::VideoShuffle => {
                 self.preferences.video_shuffle = !self.preferences.video_shuffle;
+                return vec![Effect::Save];
+            }
+            Target::VideoName => {
+                self.preferences.show_video_name = !self.preferences.show_video_name;
                 return vec![Effect::Save];
             }
             Target::VideoSource(filter) => {

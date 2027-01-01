@@ -1503,6 +1503,71 @@ fn video_grid_navigation_and_back_to_sources() {
 }
 
 #[test]
+fn hiding_the_video_name_removes_it_from_home_and_from_the_remote_path() {
+    use crate::renderer::Draw;
+    let mut state = ready();
+    state.preferences.reduced_motion = true;
+    state.preferences.background = "video".into();
+    let name = crate::video_catalog::all()[state.preferences.video_index]
+        .name
+        .clone();
+    let shown = |state: &State| {
+        let named = scene(state)
+            .draw
+            .iter()
+            .any(|draw| matches!(draw, Draw::Text(label, ..) if *label == name));
+        let control = controls(state)
+            .iter()
+            .any(|c| c.target == Target::VideoTitle);
+        (named, control)
+    };
+    let favorites = |state: &State| {
+        controls(state)
+            .into_iter()
+            .find(|c| matches!(c.target, Target::App(_)))
+            .map(|c| c.rect.y)
+            .expect("a favorite")
+    };
+    assert_eq!(shown(&state), (true, true));
+    let before = favorites(&state);
+
+    // Reached with the remote: Type, Videos, Shuffle, Show video name.
+    state.open(2);
+    state.focus = Target::Sidebar(1);
+    state.activate();
+    for _ in 0..3 {
+        state.direction(Direction::Down, &controls(&state));
+    }
+    assert_eq!(state.focus, Target::VideoName);
+    assert_eq!(state.activate(), vec![Effect::Save]);
+    assert!(!state.preferences.show_video_name);
+
+    state.open(0);
+    assert_eq!(shown(&state), (false, false));
+    assert_eq!(favorites(&state), before);
+    let app = state.apps()[0].id.clone();
+    state.focus = Target::App(app.clone());
+    state.direction(Direction::Up, &controls(&state));
+    assert_eq!(state.focus, Target::Nav(0));
+
+    // With the interface cleared away, Left and Right still flip the clip,
+    // without focusing the caption that is no longer there.
+    state.focus = Target::App(app.clone());
+    state.ambient = Some((true, std::time::Instant::now()));
+    let clip = state.preferences.video_index;
+    assert_eq!(
+        state.direction(Direction::Right, &controls(&state)),
+        vec![Effect::Save]
+    );
+    assert_ne!(state.preferences.video_index, clip);
+    assert!(state.ambient_on());
+    assert_eq!(state.focus, Target::App(app));
+
+    let legacy: Preferences = serde_json::from_str("{}").unwrap();
+    assert!(legacy.show_video_name);
+}
+
+#[test]
 fn video_gallery_header_geometry_is_stable_across_source_filters() {
     let mut state = ready();
     state.preferences.reduced_motion = true;
