@@ -104,7 +104,9 @@ General has an **App names** subpage with independent **Show on Home** and **Sho
 Home captions default to off and Apps captions default to on, stored independently in `show_home_names`
 and `show_app_names`. The legacy `show_names` preference does not override these defaults. Hidden
 captions do not reserve layout space.
-The **Greeting** subpage contains **Name** and **Clear name**. Selecting Name opens the text keyboard
+The **Greeting** subpage contains **Greeting style** (Classic, Rude or Off), **Name** and
+**Clear name**. Off hides the headline and keeps the space of a
+one-line greeting; it is saved as `show_greeting: false`, so older versions can still read the file. Selecting Name opens the text keyboard
 (the system keyboard on the TV) and the name is appended to the Home greeting ("Good evening, Ana.").
 The keyboard starts empty; closing it without a name preserves the saved value. Clear name removes
 it. Preferences are saved when the keyboard closes, including automatic system-keyboard dismissal.
@@ -416,8 +418,9 @@ failure retries after five minutes. Unit changes convert unrounded cached Celsiu
 Removing a city clears its cache. The `.weather.json` sidecar uses Unix-seconds timestamps.
 Mock servers accept only literal loopback HTTP origins and are refused in TV builds.
 
-`assets/messages.json` supplies English/German/Spanish/Simplified Chinese, including locale formatting
-and weather labels. App/device names and saved city names remain real data. No geolocation,
+`assets/messages.json` supplies English/German/Spanish/Simplified Chinese/Brazilian Portuguese and
+French, including locale formatting and weather labels. French dates write the first of the month
+as `1ER`. App/device names and saved city names remain real data. No geolocation,
 runtime font/translation services or telemetry are used. Weather attribution: Open-Meteo,
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
@@ -484,7 +487,7 @@ After changesets merge into `main`, `.github/workflows/release-pr.yml` creates o
 **Version Packages** PR on `changeset-release/main`. Changesets combines the pending notes using
 the highest requested bump. The custom `pnpm version:release` command updates `package.json`
 and `CHANGELOG.md`, then synchronizes `appinfo.json`, the root `Cargo.toml`, the `luma` entry in
-`Cargo.lock`, and the versioned IPK examples in `readme.md`. Dependency pins and supporting Rust
+`Cargo.lock`, and the versioned IPK examples in `README.md`. Dependency pins and supporting Rust
 crate versions are preserved. The package stays private and is never published to npm.
 
 The generated PR receives the same CI build as ordinary PRs. Since PRs created with GitHub's

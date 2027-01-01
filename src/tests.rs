@@ -1148,6 +1148,36 @@ fn remote_can_select_and_restore_every_language() {
 }
 
 #[test]
+fn language_subpage_glass_holds_every_language_row() {
+    let mut state = ready();
+    // Set before navigating: an eased panel height would hide the overflow.
+    state.preferences.reduced_motion = true;
+    state.open(2);
+    state.focus = Target::Setting(4);
+    state.direction(Direction::Right, &controls(&state));
+    assert_eq!(state.subpage, Some(crate::state::Subpage::Language));
+    state.scroll = 0.;
+    let layout = scene(&state);
+    let last = layout
+        .controls
+        .iter()
+        .find(|c| c.target == Target::Choice(crate::i18n::Language::ALL.len() - 1))
+        .unwrap();
+    let glass_bottom = layout
+        .draw
+        .iter()
+        .filter_map(crate::view::tvos_settings_view::backdrop_rect)
+        .map(|r| r.y + r.h)
+        .fold(f32::MAX, f32::min);
+    assert!(
+        last.rect.y + last.rect.h + 32. <= glass_bottom + 0.01,
+        "the last language keeps the 32px inner padding: row ends at {}, glass at {}",
+        last.rect.y + last.rect.h,
+        glass_bottom
+    );
+}
+
+#[test]
 fn unsupported_language_preferences_recover_without_losing_other_choices() {
     let preferences: Preferences = serde_json::from_value(
         json!({"language":"unknown","favorites":["netflix"],"show_home_names":true}),
@@ -1808,6 +1838,81 @@ fn rude_greeting_is_default_and_choice_persists_without_touching_other_preferenc
         legacy.greeting_style,
         crate::weather_phrases::GreetingStyle::Rude
     );
+}
+
+#[test]
+fn greeting_off_is_reachable_with_the_remote_and_stays_readable_by_older_versions() {
+    use crate::weather_phrases::GreetingStyle;
+    let mut state = ready();
+    state.open(2);
+    state.focus = Target::Setting(6);
+    state.activate();
+    state.activate();
+    assert_eq!(state.focus, Target::Choice(1));
+    state.direction(Direction::Down, &controls(&state));
+    assert_eq!(state.focus, Target::Choice(2));
+    assert_eq!(state.activate(), vec![Effect::Save]);
+    assert!(!state.preferences.show_greeting);
+    // 2.2.160 and earlier exit at startup on any style but these two.
+    let saved = serde_json::to_value(&state.preferences).unwrap();
+    assert!(["classic", "rude"].contains(&saved["greeting_style"].as_str().unwrap()));
+    let reread: crate::model::Preferences = serde_json::from_value(saved).unwrap();
+    assert!(!reread.show_greeting);
+    // Reopening shows Off; picking a style brings the headline back.
+    state.activate();
+    assert_eq!(state.focus, Target::Choice(2));
+    state.focus = Target::Choice(0);
+    state.activate();
+    assert!(state.preferences.show_greeting);
+    assert_eq!(state.preferences.greeting_style, GreetingStyle::Classic);
+    let legacy: crate::model::Preferences = serde_json::from_str("{}").unwrap();
+    assert!(legacy.show_greeting);
+}
+
+#[test]
+fn greeting_off_hides_the_headline_and_keeps_favorites_at_the_classic_position() {
+    use crate::weather_phrases::{Category, GreetingStyle, Phrase};
+    use crate::{renderer::Draw, state::Rect};
+    let mut state = ready();
+    state.preferences.reduced_motion = true;
+    state.preferences.background = "dunes".into();
+    state.rude_weather.current = Some(Phrase {
+        category: Category::Cloudy,
+        title: "Grey again".into(),
+        subtitle: "Nothing to see".into(),
+    });
+    // Texts in the headline column between the header and Favorites.
+    let home = |state: &State| {
+        let texts: Vec<(String, Rect)> = scene(state)
+            .draw
+            .into_iter()
+            .filter_map(|draw| match draw {
+                Draw::Text(label, rect, ..) => Some((label, rect)),
+                _ => None,
+            })
+            .collect();
+        let favorites = texts
+            .iter()
+            .find(|(label, _)| label == "Favorite apps")
+            .expect("Favorites")
+            .1
+            .y;
+        let headline = texts
+            .iter()
+            .filter(|(_, r)| r.x < 600. && r.y > 200. && r.y < favorites)
+            .count();
+        (headline, favorites)
+    };
+    let (rude, _) = home(&state);
+    assert!(rude > 0);
+    state.preferences.greeting_style = GreetingStyle::Classic;
+    let (classic, classic_favorites) = home(&state);
+    assert!(classic > 0);
+    for style in [GreetingStyle::Classic, GreetingStyle::Rude] {
+        state.preferences.greeting_style = style;
+        state.preferences.show_greeting = false;
+        assert_eq!(home(&state), (0, classic_favorites));
+    }
 }
 
 #[test]

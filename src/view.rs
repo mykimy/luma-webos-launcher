@@ -1963,7 +1963,9 @@ fn home(out: &mut Scene, state: &State, assets: &Assets, now: OffsetDateTime) {
     let greeting_start = out.draw.len();
     let mut greeting_bottom = 0.0f32;
     let mut greeting_width = 900.0f32;
-    if state.preferences.greeting_style == crate::weather_phrases::GreetingStyle::Rude {
+    if !state.preferences.show_greeting {
+        // Off: no headline, only the space of a one-line greeting (set below).
+    } else if state.preferences.greeting_style == crate::weather_phrases::GreetingStyle::Rude {
         if let Some(phrase) = &state.rude_weather.current {
             let fraction = state.rude_weather.changed_at.map_or(1., |started| {
                 motion::progress(started.elapsed().as_secs_f32(), 0.42)
@@ -2872,13 +2874,21 @@ fn legacy_settings_body(out: &mut Scene, state: &State, assets: &Assets) {
                 (
                     "Classic",
                     None,
-                    state.preferences.greeting_style
-                        == crate::weather_phrases::GreetingStyle::Classic,
+                    state.preferences.show_greeting
+                        && state.preferences.greeting_style
+                            == crate::weather_phrases::GreetingStyle::Classic,
                 ),
                 (
                     "Rude",
                     None,
-                    state.preferences.greeting_style == crate::weather_phrases::GreetingStyle::Rude,
+                    state.preferences.show_greeting
+                        && state.preferences.greeting_style
+                            == crate::weather_phrases::GreetingStyle::Rude,
+                ),
+                (
+                    language.t("stateOff"),
+                    None,
+                    !state.preferences.show_greeting,
                 ),
             ],
             Subpage::Temperature => vec![
@@ -3533,12 +3543,11 @@ fn background_settings(out: &mut Scene, state: &State, assets: &Assets) {
 
 fn greeting_settings(out: &mut Scene, state: &State, assets: &Assets) {
     let language = state.preferences.language;
-    let style_value =
-        if state.preferences.greeting_style == crate::weather_phrases::GreetingStyle::Rude {
-            "Rude"
-        } else {
-            "Classic"
-        };
+    let style_value = match state.preferences.greeting_style {
+        _ if !state.preferences.show_greeting => language.t("stateOff"),
+        crate::weather_phrases::GreetingStyle::Classic => "Classic",
+        crate::weather_phrases::GreetingStyle::Rude => "Rude",
+    };
     row(
         out,
         state,
@@ -3549,7 +3558,7 @@ fn greeting_settings(out: &mut Scene, state: &State, assets: &Assets) {
             title: "Greeting style",
             icon: Some("type"),
             value: Some(style_value),
-            description: Some("Classic greeting or weather-aware Rude headlines"),
+            description: Some("Classic greeting, weather-aware Rude headlines or none"),
             selected: false,
             chevron: true,
         },

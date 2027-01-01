@@ -17,6 +17,7 @@ const places = {
   de: { name: 'Wien', region: 'Wien', country: 'Österreich' },
   zh: { name: '维也纳', region: '维也纳', country: '奥地利' },
   pt: { name: 'Viena', region: 'Viena', country: 'Áustria' },
+  fr: { name: 'Vienne', region: 'Vienne', country: 'Autriche' },
 };
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, 'http://127.0.0.1');
@@ -117,7 +118,14 @@ try {
   );
   const languages = await scenario('picker-en', picker);
   assert.equal(languages.subpage, 'Language');
-  for (const name of ['English', 'Deutsch', '简体中文', 'Español', 'Português (Brasil)'])
+  for (const name of [
+    'English',
+    'Deutsch',
+    '简体中文',
+    'Español',
+    'Português (Brasil)',
+    'Français',
+  ])
     assert.ok(languages.ui_text.includes(name));
 
   const german = await scenario('de-home', `${picker},down,enter,home,down`);
@@ -245,8 +253,44 @@ try {
     'pt',
     'Geocoding must use the Portuguese locale',
   );
+  await fs.writeFile(
+    preferences,
+    JSON.stringify({ language: 'en', show_home_names: true, reduced_motion: true }),
+  );
+  const french = await scenario('fr-home', `${picker},down,down,down,down,down,enter,home,down`);
+  assert.equal(french.preferences.language, 'fr');
+  for (const key of ['home', 'apps', 'settings', 'favorites', 'evening'])
+    contains(french, key, 'fr');
+  assert.ok(french.ui_text.includes('MERCREDI 21 OCTOBRE'));
+  assert.ok(french.ui_text.includes('Netflix'), 'Installed app names stay intact in French');
+  const frenchSettings = await scenario('fr-settings', 'settings,down,enter');
+  assert.equal(frenchSettings.preferences.language, 'fr', 'French is restored after restart');
+  assert.ok(frenchSettings.ui_text.includes('Français'));
+  for (const key of ['language', 'appNames', 'clock']) contains(frenchSettings, key, 'fr');
+  assert.equal(JSON.parse(await fs.readFile(preferences, 'utf8')).language, 'fr');
+
+  const frenchDialog = await scenario('fr-dialog', 'apps,down,down,menu');
+  for (const key of ['removeFavorite', 'hideApp', 'categoryStreaming'])
+    contains(frenchDialog, key, 'fr');
+  const frenchKeyboard = await scenario('fr-keyboard', 'apps,type:Netflix');
+  for (const key of ['findApp', 'space', 'delete', 'clear', 'done'])
+    contains(frenchKeyboard, key, 'fr');
+
+  const frenchWeather = await scenario(
+    'fr-weather',
+    `${location},type:Vienne,back,enter,await-search,down,enter,home,await-weather`,
+  );
+  assert.equal(frenchWeather.preferences.language, 'fr');
+  assert.equal(frenchWeather.preferences.weather_location.name, 'Vienne');
+  assert.equal(frenchWeather.preferences.weather_location.country, 'Autriche');
+  contains(frenchWeather, 'partlyCloudy', 'fr');
+  assert.equal(
+    requests.filter((request) => request.path === '/v1/search').at(-1).query.language,
+    'fr',
+    'Geocoding must use the French locale',
+  );
   console.log(
-    'Native translation checks passed: saved language selection, shared labels, Portuguese locale formatting and accented glyphs, localized geocoding/weather, unchanged app names, Chinese glyphs and 4K rendering.',
+    'Native translation checks passed: saved language selection, shared labels, Portuguese and French locale formatting and accented glyphs, localized geocoding/weather, unchanged app names, Chinese glyphs and 4K rendering.',
   );
 } finally {
   server.closeAllConnections();

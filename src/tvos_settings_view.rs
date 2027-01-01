@@ -328,7 +328,7 @@ pub(super) fn page_head(
     _icon: &str,
     detail: &str,
 ) {
-    // Legacy sections and subpages share exactly the same panel size.
+    // Legacy sections and subpages share one panel size, unless a list needs more.
     let height = if state.section == crate::state::SMARTHOME_SECTION {
         if state.subpage.is_some() {
             MAX_HEIGHT
@@ -362,6 +362,10 @@ pub(super) fn page_head(
         Some(crate::state::Subpage::WeatherLocation | crate::state::Subpage::Greeting)
     ) {
         MAX_HEIGHT
+    } else if matches!(state.subpage, Some(crate::state::Subpage::Language)) {
+        // One row a language, so the list never hangs below the glass.
+        let rows = crate::i18n::Language::ALL.len() as f32;
+        (2. * S32 + rows * 92. - 12.).clamp(PREVIEW_MIN, MAX_HEIGHT)
     } else {
         PREVIEW_MIN
     };

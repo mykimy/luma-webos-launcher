@@ -277,6 +277,9 @@ pub struct Preferences {
     pub auto_ui_cap: UiResolution,
 
     pub greeting_style: GreetingStyle,
+    /// Off in Greeting style. Kept apart from `greeting_style`: older versions
+    /// ignore an unknown field but refuse to start on an unknown style.
+    pub show_greeting: bool,
     pub weather_day_history: Vec<DayRecord>,
     pub input_modes: BTreeMap<String, InputMode>,
     /// Custom names by input app ID; the TV's port and label stay visible as detail.
@@ -338,6 +341,7 @@ impl Default for Preferences {
             auto_ui_cap: UiResolution::Uhd,
 
             greeting_style: GreetingStyle::Rude,
+            show_greeting: true,
             weather_day_history: Vec::new(),
             input_modes: BTreeMap::new(),
             input_names: BTreeMap::new(),

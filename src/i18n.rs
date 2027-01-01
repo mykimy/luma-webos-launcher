@@ -1,4 +1,4 @@
-//! Bundled English, German, Spanish, Chinese and Brazilian Portuguese message catalog.
+//! Bundled English, German, Spanish, Chinese, Brazilian Portuguese and French message catalog.
 use serde::{Deserialize, Deserializer, Serialize};
 use std::{collections::BTreeMap, sync::OnceLock};
 use time::OffsetDateTime;
@@ -21,9 +21,10 @@ pub enum Language {
     Zh,
     Es,
     Pt,
+    Fr,
 }
 impl Language {
-    pub const ALL: [Self; 5] = [Self::En, Self::De, Self::Zh, Self::Es, Self::Pt];
+    pub const ALL: [Self; 6] = [Self::En, Self::De, Self::Zh, Self::Es, Self::Pt, Self::Fr];
     pub fn code(self) -> &'static str {
         match self {
             Self::En => "en",
@@ -31,6 +32,7 @@ impl Language {
             Self::Zh => "zh",
             Self::Es => "es",
             Self::Pt => "pt",
+            Self::Fr => "fr",
         }
     }
     pub fn name(self) -> &'static str {
@@ -40,6 +42,7 @@ impl Language {
             Self::Zh => "简体中文",
             Self::Es => "Español",
             Self::Pt => "Português (Brasil)",
+            Self::Fr => "Français",
         }
     }
     pub fn index(self) -> usize {
@@ -49,6 +52,7 @@ impl Language {
             Self::Zh => 2,
             Self::Es => 3,
             Self::Pt => 4,
+            Self::Fr => 5,
         }
     }
     pub fn t(self, key: &str) -> &str {
@@ -218,6 +222,33 @@ impl Language {
                 ][month]
             )
             .to_uppercase(),
+            Self::Fr => format!(
+                "{} {} {}",
+                [
+                    "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"
+                ][weekday],
+                // French writes the first of the month as an ordinal, every other day as a number.
+                if now.day() == 1 {
+                    "1er".to_owned()
+                } else {
+                    now.day().to_string()
+                },
+                [
+                    "janvier",
+                    "février",
+                    "mars",
+                    "avril",
+                    "mai",
+                    "juin",
+                    "juillet",
+                    "août",
+                    "septembre",
+                    "octobre",
+                    "novembre",
+                    "décembre"
+                ][month]
+            )
+            .to_uppercase(),
         }
     }
     pub fn clock(self, now: OffsetDateTime, hour24: bool, seconds: bool) -> String {
@@ -267,6 +298,7 @@ pub fn deserialize_language<'de, D: Deserializer<'de>>(
             Some("zh") => Language::Zh,
             Some("es") => Language::Es,
             Some("pt") => Language::Pt,
+            Some("fr") => Language::Fr,
             _ => Language::En,
         },
     )
@@ -328,12 +360,19 @@ mod tests {
             Language::Pt.format("favoriteAdded", &[("app", "Netflix")]),
             "Netflix adicionado aos favoritos."
         );
+        assert_eq!(
+            Language::Fr.format("favoriteAdded", &[("app", "Netflix")]),
+            "Netflix ajoutée aux favoris."
+        );
         assert_eq!(Language::Zh.t("hidden"), "已隐藏");
         assert_eq!(Language::De.category("Gaming"), "Spiele");
+        assert_eq!(Language::Fr.category("Gaming"), "Jeux");
         assert_eq!(Language::En.greeting(15, ""), "Good afternoon.");
         assert_eq!(Language::En.greeting(15, "  Ana "), "Good afternoon, Ana.");
         assert_eq!(Language::Es.greeting(2, "Ana"), "¿Aún despiertos, Ana?");
         assert_eq!(Language::Zh.greeting(20, "小明"), "小明，晚上好。");
+        assert_eq!(Language::Fr.greeting(2, "Ana"), "Encore debout, Ana ?");
+        assert_eq!(Language::Fr.greeting(9, ""), "Bonjour.");
     }
     #[test]
     fn clock_and_date_follow_the_selected_locale() {
@@ -345,6 +384,7 @@ mod tests {
         assert_eq!(Language::De.date(now), "MITTWOCH, 21. OKTOBER");
         assert_eq!(Language::Es.date(now), "MIÉRCOLES, 21 DE OCTUBRE");
         assert_eq!(Language::Pt.date(now), "QUARTA-FEIRA, 21 DE OUTUBRO");
+        assert_eq!(Language::Fr.date(now), "MERCREDI 21 OCTOBRE");
         assert_eq!(Language::Zh.date(now), "10月21日星期三");
         assert_eq!(Language::Zh.clock(now, false, false), "下午8:41");
         assert_eq!(Language::Zh.clock(now, false, true), "下午8:41:00");
@@ -362,6 +402,19 @@ mod tests {
             let now = OffsetDateTime::parse(date, &time::format_description::well_known::Rfc3339)
                 .unwrap();
             assert_eq!(Language::Pt.date(now), expected);
+        }
+    }
+    #[test]
+    fn french_dates_use_the_first_of_the_month_ordinal_and_accented_names() {
+        for (date, expected) in [
+            ("2026-02-01T00:05:00+01:00", "DIMANCHE 1ER FÉVRIER"),
+            ("2024-02-29T12:00:00+01:00", "JEUDI 29 FÉVRIER"),
+            ("2026-08-12T20:41:00+02:00", "MERCREDI 12 AOÛT"),
+            ("2026-12-24T20:41:00+01:00", "JEUDI 24 DÉCEMBRE"),
+        ] {
+            let now = OffsetDateTime::parse(date, &time::format_description::well_known::Rfc3339)
+                .unwrap();
+            assert_eq!(Language::Fr.date(now), expected);
         }
     }
 }
