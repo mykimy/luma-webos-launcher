@@ -248,7 +248,8 @@ pub struct Preferences {
     pub video_sources_mask: u8,
     pub video_excluded: BTreeSet<String>,
     pub video_shuffle: bool,
-    /// Clip name under the Home headline, with its ‹ › and OK controls.
+    /// Clip name under the Home headline, with its ‹ › and OK controls, and
+    /// bottom left once the interface is away.
     pub show_video_name: bool,
     pub video_shuffle_seed: u64,
     pub show_home_names: bool,

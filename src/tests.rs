@@ -1560,6 +1560,16 @@ fn hiding_the_video_name_removes_it_from_home_and_from_the_remote_path() {
     };
     assert_eq!(shown(&state), (true, true));
     let before = favorites(&state);
+    // The screensaver has its own copy of the name, and no controls.
+    let away = || {
+        Some((
+            true,
+            std::time::Instant::now() - std::time::Duration::from_secs(5),
+        ))
+    };
+    state.ambient = away();
+    assert_eq!(shown(&state), (true, false));
+    state.ambient = None;
 
     // Reached with the remote: Type, Videos, Shuffle, Show video name.
     state.open(2);
@@ -1592,6 +1602,15 @@ fn hiding_the_video_name_removes_it_from_home_and_from_the_remote_path() {
     assert_ne!(state.preferences.video_index, clip);
     assert!(state.ambient_on());
     assert_eq!(state.focus, Target::App(app));
+    // The name of neither the first clip nor the new one comes back.
+    state.ambient = away();
+    let next = &crate::video_catalog::all()[state.preferences.video_index].name;
+    assert!(
+        !scene(&state)
+            .draw
+            .iter()
+            .any(|draw| matches!(draw, Draw::Text(label, ..) if *label == name || label == next))
+    );
 
     let legacy: Preferences = serde_json::from_str("{}").unwrap();
     assert!(legacy.show_video_name);

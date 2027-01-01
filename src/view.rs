@@ -934,7 +934,10 @@ pub fn scene_with_pill(
         }
         // Clean wallpaper: the clip's name, small, bottom left, as on tvOS.
         let shown = state.ambient_away(4. * AMBIENT_STAGGER);
-        if shown > 0. && state.preferences.background == "video" {
+        if shown > 0.
+            && state.preferences.background == "video"
+            && state.preferences.show_video_name
+        {
             let name = crate::video_catalog::all()
                 .get(state.preferences.video_index)
                 .map(|v| v.name.trim())
