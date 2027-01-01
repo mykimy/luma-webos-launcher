@@ -22,6 +22,7 @@ type Close = unsafe extern "C" fn(*mut c_void);
 type Ended = unsafe extern "C" fn(*mut c_void) -> c_int;
 type Rendered = unsafe extern "C" fn(*mut c_void) -> i64;
 type SetDrop = unsafe extern "C" fn(*mut c_void, c_int) -> c_int;
+type SetSilence = unsafe extern "C" fn(*mut c_void, c_int);
 type Metrics = unsafe extern "C" fn(
     *mut c_void,
     c_int,
@@ -44,6 +45,10 @@ struct H264Tuning {
     retry_ms: u64,
     drop_threshold: Option<i32>,
     fixed_30fps: bool,
+    /// Feed silence this far ahead for the whole clip; 0 only primes the audio plane.
+    silence_ms: u64,
+    /// Frame size announced to the decoder.
+    size: (c_int, c_int),
 }
 impl Default for H264Tuning {
     fn default() -> Self {
@@ -53,6 +58,8 @@ impl Default for H264Tuning {
             retry_ms: 5,
             drop_threshold: None,
             fixed_30fps: false,
+            silence_ms: 0,
+            size: (1920, 1080),
         }
     }
 }
@@ -79,6 +86,12 @@ impl H264Tuning {
             .filter(|v| (0..=5000).contains(v))
             .map(|v| v as i32);
         tuning.fixed_30fps = value["fixed_30fps"].as_bool() == Some(true);
+        if let Some(ms) = value["silence_ms"].as_u64().filter(|v| *v <= 1000) {
+            tuning.silence_ms = ms;
+        }
+        if value["uhd"].as_bool() == Some(true) {
+            tuning.size = (3840, 2160);
+        }
         tuning
     }
 }
@@ -142,6 +155,7 @@ pub struct Player {
     rendered: Rendered,
     metrics: Metrics,
     set_drop: SetDrop,
+    set_silence: SetSilence,
     handle: *mut c_void,
     child: Option<Child>,
     reader: Option<JoinHandle<()>>,
@@ -194,8 +208,9 @@ impl Player {
             let e = function(lib, "luma_hw_frames_rendered");
             let f = function(lib, "luma_hw_metrics");
             let g = function(lib, "luma_hw_set_drop_threshold");
-            match (a, b, c, d, e, f, g) {
-                (Ok(a), Ok(b), Ok(c), Ok(d), Ok(e), Ok(f), Ok(g)) => Ok((
+            let h = function(lib, "luma_hw_set_silence");
+            match (a, b, c, d, e, f, g, h) {
+                (Ok(a), Ok(b), Ok(c), Ok(d), Ok(e), Ok(f), Ok(g), Ok(h)) => Ok((
                     std::mem::transmute::<*mut c_void, Open>(a),
                     std::mem::transmute::<*mut c_void, Feed>(b),
                     std::mem::transmute::<*mut c_void, Close>(c),
@@ -203,6 +218,7 @@ impl Player {
                     std::mem::transmute::<*mut c_void, Rendered>(e),
                     std::mem::transmute::<*mut c_void, Metrics>(f),
                     std::mem::transmute::<*mut c_void, SetDrop>(g),
+                    std::mem::transmute::<*mut c_void, SetSilence>(h),
                 )),
                 other => Err(format!(
                     "Symbols missing: {:?}",
@@ -215,10 +231,11 @@ impl Player {
                         .or_else(|| other.4.err())
                         .or_else(|| other.5.err())
                         .or_else(|| other.6.err())
+                        .or_else(|| other.7.err())
                 )),
             }
         };
-        let (open, feed, close, ended, rendered, metrics, set_drop) = match resolved {
+        let (open, feed, close, ended, rendered, metrics, set_drop, set_silence) = match resolved {
             Ok(f) => f,
             Err(e) => {
                 unsafe { libc::dlclose(lib) };
@@ -234,6 +251,7 @@ impl Player {
             rendered,
             metrics,
             set_drop,
+            set_silence,
             handle: std::ptr::null_mut(),
             child: None,
             reader: None,
@@ -441,7 +459,8 @@ impl Player {
         } else {
             H264Tuning::default()
         };
-        let handle = unsafe { (self.open)(app.as_ptr(), 1920, 1080, codec_c.as_ptr()) };
+        let handle =
+            unsafe { (self.open)(app.as_ptr(), tuning.size.0, tuning.size.1, codec_c.as_ptr()) };
         if handle.is_null() {
             if let Some(mut child) = cached {
                 let _ = child.kill();
@@ -454,9 +473,20 @@ impl Player {
                 let rc = unsafe { (self.set_drop)(handle, threshold) };
                 eprintln!("H264 NDL drop threshold={threshold} rc={rc}");
             }
-            eprintln!(
-                "H264 tuning: lead={}ms decode_pts={} retry={}ms fixed_30fps={}",
-                tuning.lead_ms, tuning.use_decode_pts, tuning.retry_ms, tuning.fixed_30fps
+            unsafe { (self.set_silence)(handle, tuning.silence_ms as c_int) };
+            // The app's own output is not kept on the TV: this log is.
+            log_transition_event(
+                index,
+                &format!(
+                    "tuning lead={} decode_pts={} retry={} fixed_30fps={} silence={} size={}x{}",
+                    tuning.lead_ms,
+                    tuning.use_decode_pts,
+                    tuning.retry_ms,
+                    tuning.fixed_30fps,
+                    tuning.silence_ms,
+                    tuning.size.0,
+                    tuning.size.1
+                ),
             );
         }
         self.handle = handle;

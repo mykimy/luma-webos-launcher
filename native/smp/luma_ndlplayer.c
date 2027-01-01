@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <limits.h>
 #include <time.h>
+#include <pthread.h>
 
 typedef struct {
     int initialized;
@@ -29,7 +30,14 @@ typedef struct {
     long long queue_total;
     int queue_min;
     int queue_max;
+    // Trial: keep the audio plane fed so NDL has a running clock to pace video.
+    int silence_lead_ms;
+    int silence_running;
+    int silence_stop;
+    pthread_t silence_thread;
 } LumaNDL;
+#define SILENCE_MS 5
+static const unsigned char silent_opus_5ms[3]={0xec,0xff,0xfe};
 static LumaNDL *active=NULL;
 static void record(const char *label,int64_t value) {
     FILE *f=fopen("/media/developer/com.denisefremov.luma/luma-ndl-events.log","a");
@@ -85,10 +93,9 @@ void *luma_hw_open(const char *app_id,int width,int height,const char *codec) {
         record("LOAD_FAILED",-1);goto fail;
     }
     p->loaded=1;
-    const unsigned char silent_opus_5ms[3]={0xec,0xff,0xfe};
     int prime_ok=0;
     for(int i=0;i<8;i++){
-        int64_t pts_ms=(int64_t)i*5;
+        int64_t pts_ms=(int64_t)i*SILENCE_MS;
         int result=NDL_DirectAudioPlay((void*)silent_opus_5ms,3,pts_ms);
         if(result==0)prime_ok++;
     }
@@ -102,12 +109,53 @@ fail:
     if(p->initialized)NDL_DirectMediaQuit();
     free(p);active=NULL;return NULL;
 }
+static int64_t monotonic_ms(void) {
+    struct timespec now={0};
+    clock_gettime(CLOCK_MONOTONIC,&now);
+    return (int64_t)now.tv_sec*1000+now.tv_nsec/1000000;
+}
+// Starts with the first video packet, whose timestamps also count from zero.
+static void *silence_loop(void *opaque) {
+    LumaNDL *p=opaque;
+    const int64_t started=monotonic_ms();
+    int64_t pts_ms=8*SILENCE_MS; // luma_hw_open already sent these
+    unsigned long sent=0,refused=0;
+    while(!__atomic_load_n(&p->silence_stop,__ATOMIC_ACQUIRE)
+          && !__atomic_load_n(&p->errored,__ATOMIC_ACQUIRE)) {
+        const int64_t until=monotonic_ms()-started+p->silence_lead_ms;
+        while(pts_ms<=until) {
+            if(NDL_DirectAudioPlay((void*)silent_opus_5ms,sizeof silent_opus_5ms,pts_ms)!=0) {
+                // Full: the same packet goes again on the next turn.
+                if(refused++%1000==0)record("SILENCE_REFUSED",refused);
+                break;
+            }
+            pts_ms+=SILENCE_MS;
+            if(++sent%2000==0)record("SILENCE_SENT",sent);
+        }
+        const struct timespec pause={0,10*1000000};
+        nanosleep(&pause,NULL);
+    }
+    record("SILENCE_END_SENT",sent);
+    record("SILENCE_END_REFUSED",refused);
+    return NULL;
+}
+// Call before the first feed. 0 leaves the audio plane with its priming packets only.
+void luma_hw_set_silence(void *opaque,int lead_ms) {
+    LumaNDL *p=opaque;
+    if(!p)return;
+    p->silence_lead_ms=lead_ms;
+    record("SILENCE_LEAD_MS",lead_ms);
+}
 int luma_hw_feed(void *opaque,const void *buffer,size_t size,int64_t pts_ns) {
     LumaNDL *p=opaque;
     if(!p || !p->loaded || __atomic_load_n(&p->errored,__ATOMIC_ACQUIRE) || !buffer || !size)return -1;
     int result=NDL_DirectVideoPlay((void*)buffer,(unsigned int)size,pts_ns/1000000);
     if(result==0){
         __atomic_add_fetch(&p->fed,1,__ATOMIC_RELEASE);
+        if(p->fed==1 && p->silence_lead_ms>0) {
+            p->silence_running=pthread_create(&p->silence_thread,NULL,silence_loop,p)==0;
+            record("SILENCE_STARTED",p->silence_running);
+        }
         // Sample rendering backlog at a low rate: diagnostic only.
         if(p->fed%5==0){
             int queued=-1;
@@ -201,6 +249,10 @@ void luma_hw_close(void *opaque) {
     LumaNDL *p=opaque;
     if(!p)return;
     record("CLOSE",p->fed);
+    if(p->silence_running) {
+        __atomic_store_n(&p->silence_stop,1,__ATOMIC_RELEASE);
+        pthread_join(p->silence_thread,NULL);
+    }
     if(p->loaded)NDL_DirectMediaUnload();
     if(p->initialized)NDL_DirectMediaQuit();
     active=NULL;
