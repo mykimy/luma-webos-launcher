@@ -1430,8 +1430,8 @@ fn custom_input_names_keep_the_label_port_and_status_as_detail() {
     let status = |preferences: &Preferences| {
         view::input_status(&input, preferences.input_name(&input).is_some(), language)
     };
-    assert_eq!(preferences.input_title(&input), "HDMI 2");
-    assert_eq!(status(&preferences), "AVR-X1800H · Connected");
+    assert_eq!(preferences.input_title(&input), "AVR-X1800H");
+    assert_eq!(status(&preferences), "HDMI 2 · Connected");
     preferences.set_input_name(&input.id, "DENON");
     assert_eq!(preferences.input_title(&input), "DENON");
     assert_eq!(status(&preferences), "AVR-X1800H · HDMI 2 · Connected");
@@ -2814,6 +2814,7 @@ fn focused_connected_input_keeps_prefix_readable_and_green_status() {
     state.section = crate::state::INPUTS_SECTION;
     state.settings_level = crate::state::SettingsLevel::Section;
     state.preferences.reduced_motion = true;
+    // The TV's own label now titles the row, so the port leads the detail.
     state.inventory.inputs[0].title = "PC".into();
     state.focus = Target::InputMode(state.inventory.inputs[0].id.clone());
     let layout = scene(&state);
@@ -2821,7 +2822,7 @@ fn focused_connected_input_keeps_prefix_readable_and_green_status() {
     let mut found_green = false;
     for d in &layout.draw {
         if let crate::renderer::Draw::Text(value, rect, _, color, _) = d {
-            if value == "PC · " {
+            if value == "HDMI 1 · " {
                 found_prefix = true;
                 assert_eq!(rect.x, 896.);
                 assert!(color[0] < 0.4 && color[1] < 0.4 && color[2] < 0.4);
