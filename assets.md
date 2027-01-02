@@ -18,10 +18,11 @@
 - Video clip "Black Hole" (category "By Xecutioner"): the Ribbon theme video of Clean Your TV, by **Xecutioner**
   ([4K SCI-FI Black Hole](https://steamcommunity.com/sharedfiles/filedetails/?id=2981249186)).
   The author allows non-commercial use and inclusion in free Clean Your TV distributions, with
-  attribution; it is not MIT. Luma therefore ships no copy or still of it. The catalog links to the
-  file in the [Clean Your TV repository](https://github.com/Razdva122/clean-your-tv-lg-webos),
-  pinned to one commit, and to its picture there, which Luma downloads once on the TV to show before
-  the video. Once the clip is on the TV, Luma takes its first picture there instead. `assets/video-stills/289.jpg` and its thumbnail are an original star field.
+  attribution; it is not MIT. The clip itself is
+  not shipped: the catalog links to the file in the
+  [Clean Your TV repository](https://github.com/Razdva122/clean-your-tv-lg-webos), pinned to one commit.
+  `assets/video-stills/289.jpg` (4K) and its thumbnail are the clip's first picture, by the same author and
+  under the same terms, for non-commercial use only.
 - Inter variable font: Rasmus Andersson, SIL Open Font License 1.1, `assets/fonts/ofl.txt`.
 - Noto Sans SC: copyright 2014–2021 Adobe, SIL OFL 1.1. Source/license in `assets/fonts/`;
   `tools/font-assets.mjs` pins the Google Fonts revision and checksums. Generated regular/medium

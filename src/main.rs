@@ -2,8 +2,6 @@ mod aerial_video;
 mod app_artwork;
 mod branding;
 mod diagnostics;
-#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
-mod first_picture;
 mod font;
 #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 mod hw_wallpaper;
@@ -1891,8 +1889,9 @@ fn run() -> Result<(), String> {
     } else {
         default_preferences.clone()
     };
-    if webos && let Some(folder) = preferences_path.parent() {
-        video_catalog::keep_stills_in(folder.join("video-stills"));
+    #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+    if let Some(folder) = preferences_path.parent() {
+        video_catalog::keep_loops_in(folder.join("video-loops"));
     }
     // Start the preview with the user's current choices, but keep test favorites
     // and hidden placeholders out of their normal preferences file.
@@ -3930,7 +3929,6 @@ fn run() -> Result<(), String> {
             if still_preload_key != Some(key) {
                 still_preload_key = Some(key);
                 let current = prefs.video_index;
-                video_catalog::fetch_still(current);
                 let excluded = &prefs.video_excluded;
                 let (shuffle, seed) = (prefs.video_shuffle, prefs.video_shuffle_seed);
                 let mut indices = vec![current];

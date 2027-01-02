@@ -144,10 +144,14 @@ for (const poster of await fs.readdir(path.join(source, 'video-thumbnails'))) {
 await fs.mkdir(path.join(out, 'video-stills'), { recursive: true });
 for (const poster of await fs.readdir(path.join(source, 'video-stills'))) {
   if (/^[0-9]+[.]jpg$/.test(poster)) {
-    await fs.copyFile(
-      path.join(source, 'video-stills', poster),
-      path.join(out, 'video-stills', poster),
-    );
+    const from = path.join(source, 'video-stills', poster);
+    const to = path.join(out, 'video-stills', poster);
+    // The interface is drawn at 1440p: a 4K still would only be slower to open.
+    if ((await sharp(from).metadata()).width > 2560) {
+      await sharp(from).resize(2560).jpeg({ quality: 92 }).toFile(to);
+    } else {
+      await fs.copyFile(from, to);
+    }
   }
 }
 // webOS shows `splashBackground` (a static image, scaled to 1080p) until the window opens. One

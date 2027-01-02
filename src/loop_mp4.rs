@@ -10,7 +10,7 @@ const INDEX_MAX: usize = 16 * 1024 * 1024;
 
 type Kind = [u8; 4];
 
-pub fn be32(data: &[u8], at: usize) -> Option<u32> {
+fn be32(data: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(data.get(at..at + 4)?.try_into().ok()?))
 }
 fn be64(data: &[u8], at: usize) -> Option<u64> {
@@ -18,7 +18,7 @@ fn be64(data: &[u8], at: usize) -> Option<u64> {
 }
 
 /// The boxes directly inside `data`, as (kind, content).
-pub fn boxes(data: &[u8]) -> Option<Vec<(Kind, &[u8])>> {
+fn boxes(data: &[u8]) -> Option<Vec<(Kind, &[u8])>> {
     let mut out = vec![];
     let mut at = 0;
     while at + 8 <= data.len() {
@@ -37,7 +37,7 @@ pub fn boxes(data: &[u8]) -> Option<Vec<(Kind, &[u8])>> {
     }
     Some(out)
 }
-pub fn find<'a>(data: &'a [u8], kind: &Kind) -> Option<&'a [u8]> {
+fn find<'a>(data: &'a [u8], kind: &Kind) -> Option<&'a [u8]> {
     boxes(data)?
         .into_iter()
         .find_map(|(k, content)| (&k == kind).then_some(content))

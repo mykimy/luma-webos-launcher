@@ -1,13 +1,13 @@
 //! Source metadata and stable-id selection for streaming wallpapers.
 use serde::Deserialize;
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+use std::path::Path;
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+use std::path::PathBuf;
 use std::{
     collections::BTreeSet,
     hash::{DefaultHasher, Hash, Hasher},
-    path::{Path, PathBuf},
-    sync::{
-        OnceLock,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-    },
+    sync::OnceLock,
 };
 
 #[derive(Debug, Deserialize)]
@@ -32,125 +32,30 @@ pub struct Video {
     #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
     #[serde(default = "full_hd")]
     pub size: [i32; 2],
-    /// Its first frame, for a clip whose licence keeps it out of the package.
-    #[serde(default)]
-    pub still_url: Option<String>,
 }
 #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
 fn full_hd() -> [i32; 2] {
     [1920, 1080]
 }
-static STILL_FOLDER: OnceLock<PathBuf> = OnceLock::new();
-/// Where downloaded stills are kept. Without it, none is used or fetched.
-pub fn keep_stills_in(folder: PathBuf) {
-    let _ = STILL_FOLDER.set(folder);
-}
-fn still_file(index: usize) -> Option<(&'static str, PathBuf)> {
-    let video = all().get(index)?;
-    let url = video.still_url.as_deref()?;
-    Some((url, STILL_FOLDER.get()?.join(format!("{}.jpg", video.id))))
-}
-static FETCHING: AtomicBool = AtomicBool::new(false);
-/// The clip whose still was fetched since the last `fetch_still` call.
-static NEW_STILL: AtomicUsize = AtomicUsize::new(usize::MAX);
-/// The same for a still taken from the clip itself.
-static NEW_PICTURE: AtomicUsize = AtomicUsize::new(usize::MAX);
-/// This TV could not decode a clip: not tried again until Luma restarts.
-static NO_DECODER: AtomicBool = AtomicBool::new(false);
-/// Where the first picture of a downloaded clip is kept. It replaces `still`.
-fn picture_file(still: &Path) -> PathBuf {
-    still.with_extension("first.jpg")
-}
-/// The downloaded still of a clip. One that lands while its clip is on screen
-/// waits for the next `fetch_still`: the picture being shown was decoded ahead
-/// of time, and a swap would decode the new one in the middle of a frame.
-pub fn downloaded_still(index: usize) -> Option<String> {
-    let (_, still) = still_file(index)?;
-    [(picture_file(&still), &NEW_PICTURE), (still, &NEW_STILL)]
-        .into_iter()
-        .find(|(path, new)| new.load(Ordering::Acquire) != index && path.is_file())
-        .map(|(path, _)| path.to_string_lossy().into_owned())
-}
-/// Gets the still of a clip that has none in the package, once: the clip's own
-/// first picture if the clip is on the TV already, a download until then. A
-/// failed download is tried again on the next call. Call before the stills are decoded ahead.
-pub fn fetch_still(index: usize) {
-    if !FETCHING.load(Ordering::Acquire) {
-        NEW_STILL.store(usize::MAX, Ordering::Release);
-        NEW_PICTURE.store(usize::MAX, Ordering::Release);
-    }
-    let Some((url, path)) = still_file(index) else {
-        return;
-    };
-    if picture_file(&path).is_file() {
-        // Only now: until this call, the downloaded one was still shown.
-        if NEW_PICTURE.load(Ordering::Acquire) != index {
-            let _ = std::fs::remove_file(&path);
-        }
-        return;
-    }
-    let clip = clip_on_disk(index).filter(|_| !NO_DECODER.load(Ordering::Acquire));
-    if clip.is_none() && path.is_file() || FETCHING.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    if clip.is_some() {
-        &NEW_PICTURE
-    } else {
-        &NEW_STILL
-    }
-    .store(index, Ordering::Release);
-    let started = std::thread::Builder::new()
-        .name("luma-still-fetch".into())
-        .spawn(move || {
-            let result = match clip {
-                Some(clip) => take_picture(&clip, &path)
-                    .inspect_err(|_| NO_DECODER.store(true, Ordering::Release)),
-                None => download(url).and_then(|bytes| store_still(&bytes, &path)),
-            };
-            if let Err(error) = result {
-                eprintln!("Wallpaper still: {error}");
-            }
-            FETCHING.store(false, Ordering::Release);
-        });
-    if started.is_err() {
-        FETCHING.store(false, Ordering::Release);
-    }
-}
-/// The file of a looped clip, once it is downloaded.
 #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
-fn clip_on_disk(index: usize) -> Option<PathBuf> {
-    loop_file(index).filter(|file| crate::loop_mp4::is_whole(file))
-}
-#[cfg(not(all(feature = "webos", target_os = "linux", target_arch = "arm")))]
-fn clip_on_disk(_: usize) -> Option<PathBuf> {
-    None
-}
-#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
-fn take_picture(clip: &Path, still: &Path) -> Result<(), String> {
-    let file = std::fs::read(clip).map_err(|error| error.to_string())?;
-    let picture = crate::first_picture::of(&file).ok_or("this TV cannot decode the clip")?;
-    drop(file);
-    store_picture(picture.into(), &picture_file(still))
-}
-#[cfg(not(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm"))))]
-fn take_picture(_: &Path, _: &Path) -> Result<(), String> {
-    Err("only on the TV".into())
-}
-fn download(url: &str) -> Result<Vec<u8>, String> {
-    fetch(url, 4 * 1024 * 1024, 20)
+static LOOP_FOLDER: OnceLock<PathBuf> = OnceLock::new();
+/// Where looped clips are kept. Without it, none is.
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+pub fn keep_loops_in(folder: PathBuf) {
+    let _ = LOOP_FOLDER.set(folder);
 }
 /// A whole looped clip; these are short.
 #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 pub fn download_clip(url: &str) -> Result<Vec<u8>, String> {
     fetch(url, 32 * 1024 * 1024, 90)
 }
-/// Where the rewritten file of a looped clip is kept, beside the stills.
+/// Where the rewritten file of a looped clip is kept.
 #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 pub fn loop_file(index: usize) -> Option<PathBuf> {
     let video = all().get(index).filter(|video| video.looped)?;
-    let folder = STILL_FOLDER.get()?.with_file_name("video-loops");
-    Some(folder.join(format!("{}.mp4", video.id)))
+    Some(LOOP_FOLDER.get()?.join(format!("{}.mp4", video.id)))
 }
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 fn fetch(url: &str, limit: u64, seconds: u64) -> Result<Vec<u8>, String> {
     ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(seconds)))
@@ -165,21 +70,7 @@ fn fetch(url: &str, limit: u64, seconds: u64) -> Result<Vec<u8>, String> {
         .read_to_vec()
         .map_err(|error| error.to_string())
 }
-/// Saved at 1080p like the packaged stills: a 4K JPEG is slow to decode.
-fn store_still(bytes: &[u8], path: &Path) -> Result<(), String> {
-    let image = image::load_from_memory(bytes).map_err(|error| error.to_string())?;
-    store_picture(image, path)
-}
-fn store_picture(image: image::DynamicImage, path: &Path) -> Result<(), String> {
-    let image = image
-        .resize_exact(1920, 1080, image::imageops::FilterType::Triangle)
-        .into_rgb8();
-    let mut jpeg = vec![];
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 92)
-        .encode_image(&image)
-        .map_err(|error| error.to_string())?;
-    store(&jpeg, path)
-}
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
 pub fn store(bytes: &[u8], path: &Path) -> Result<(), String> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
@@ -525,22 +416,6 @@ mod tests {
             last.insert(all()[i].id.clone());
         }
         assert!(!toggle(&mut last, 0));
-    }
-    #[test]
-    fn downloaded_still_is_saved_at_1080p_and_never_half_written() {
-        assert!(all()[289].still_url.is_some());
-        let folder = std::env::temp_dir().join(format!("luma-still-{}", std::process::id()));
-        let path = folder.join("clip.mp4.jpg");
-        let mut source = std::io::Cursor::new(vec![]);
-        image::RgbImage::from_pixel(384, 216, image::Rgb([90, 40, 160]))
-            .write_to(&mut source, image::ImageFormat::Png)
-            .unwrap();
-        assert!(store_still(b"<html>not found</html>", &path).is_err());
-        assert!(!path.exists());
-        store_still(source.get_ref(), &path).unwrap();
-        assert_eq!(image::image_dimensions(&path).unwrap(), (1920, 1080));
-        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
-        std::fs::remove_dir_all(&folder).unwrap();
     }
     #[test]
     fn looped_clip_yields_after_its_turn_unless_it_is_alone() {
