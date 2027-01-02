@@ -3855,7 +3855,11 @@ fn run() -> Result<(), String> {
         // Long enough in the background that this is not a quick look elsewhere.
         if hidden_since.is_some_and(|since| since.elapsed() >= BACKGROUND_RELEASE) {
             hidden_since = None;
-            renderer.release();
+            // The still of a video wallpaper stays (8 MB): it is the whole
+            // background until the video plays again, and takes 0.3 s to decode.
+            let still = (state.preferences.background == "video")
+                .then(|| view::video_still_path(&assets, state.preferences.video_index));
+            renderer.release(still.as_deref());
             warmed.clear();
             still_preload_key = None;
         }

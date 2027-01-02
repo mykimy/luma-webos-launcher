@@ -1456,12 +1456,13 @@ impl Renderer {
 
     /// Luma has been in the background for a while: free everything that can be
     /// built again, for the app in front. The next frame reloads what it shows.
-    pub fn release(&mut self) {
+    pub fn release(&mut self, keep: Option<&str>) {
         // The current camera pictures stay: their files may be gone by then.
         // So does the blur on screen: 130 KB that take a full decode to redo.
         let (cameras, frame) = (&self.cameras, self.frame);
         self.textures.retain(|path, texture| {
-            cameras.values().any(|current| current == path)
+            keep == Some(path.as_str())
+                || cameras.values().any(|current| current == path)
                 || (path.contains("#frost") && texture.as_ref().is_some_and(|t| t.frame == frame))
         });
         let textures = &self.textures;

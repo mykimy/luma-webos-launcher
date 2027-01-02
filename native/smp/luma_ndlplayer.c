@@ -17,6 +17,7 @@ typedef struct {
     int loaded;
     int64_t frames;
     unsigned long fed;
+    int64_t first_fed_ms;
     int playing;
     int shown;
     int errored;
@@ -32,6 +33,11 @@ typedef struct {
     int queue_max;
 } LumaNDL;
 static LumaNDL *active=NULL;
+static int64_t now_ms(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC,&now);
+    return (int64_t)now.tv_sec*1000+now.tv_nsec/1000000;
+}
 static void record(const char *label,int64_t value) {
     const char *path="/media/developer/com.denisefremov.luma/luma-ndl-events.log";
     struct stat st;
@@ -112,6 +118,7 @@ int luma_hw_feed(void *opaque,const void *buffer,size_t size,int64_t pts_ns) {
     if(!p || !p->loaded || __atomic_load_n(&p->errored,__ATOMIC_ACQUIRE) || !buffer || !size)return -1;
     int result=NDL_DirectVideoPlay((void*)buffer,(unsigned int)size,pts_ns/1000000);
     if(result==0){
+        if(p->fed==0)__atomic_store_n(&p->first_fed_ms,now_ms(),__ATOMIC_RELEASE);
         __atomic_add_fetch(&p->fed,1,__ATOMIC_RELEASE);
         // Sample rendering backlog at a low rate: diagnostic only.
         if(p->fed%5==0){
@@ -189,14 +196,15 @@ int64_t luma_hw_frames_rendered(void *opaque) {
     if(confirmed>0)return confirmed;
     if(__atomic_load_n(&p->errored,__ATOMIC_ACQUIRE))return 0;
     // NDL DirectMedia v2 reports PLAYING but may omit FRAMEREADY entirely
-    // (verified on webOS 6 and 11), so this is a guess: 12 frames fed and a
-    // short render queue. On webOS 11, 5 frames showed a black flash. Once
-    // shown, it stays shown: the queue can grow again just after the start,
-    // and the still would come back for a moment.
+    // (verified on webOS 6 and 11). Filmed on webOS 11, the picture reached the
+    // screen about 240 ms after the first accepted frame: wait 300 ms. A frame
+    // count is no measure of that, as the first ones are fed in a burst. Once shown, it stays shown: the queue
+    // can grow again just after the start, and the still would come back.
+    int64_t first=__atomic_load_n(&p->first_fed_ms,__ATOMIC_ACQUIRE);
     int queued=-1;
     if(!__atomic_load_n(&p->shown,__ATOMIC_ACQUIRE)
         && __atomic_load_n(&p->playing,__ATOMIC_ACQUIRE)
-        && __atomic_load_n(&p->fed,__ATOMIC_ACQUIRE)>=12
+        && first>0 && now_ms()-first>=300
         && NDL_DirectVideoGetRenderBufferLength(&queued)==0 && queued<=4)
         __atomic_store_n(&p->shown,1,__ATOMIC_RELEASE);
     if(__atomic_load_n(&p->shown,__ATOMIC_ACQUIRE))
