@@ -1,6 +1,7 @@
 //! Home stacks: rows of media from linked sources.
 //! Configuration lives in preferences; fetched items live in State.
 use serde::{Deserialize, Serialize};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -103,6 +104,58 @@ fn visible_rows(state: &crate::state::State) -> impl Iterator<Item = (usize, &St
         .iter()
         .enumerate()
         .filter(|(i, s)| s.show && state.stack_items.get(*i).is_some_and(|v| !v.is_empty()))
+}
+
+/// Where rows are read from over the network. Each is asked on its own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum RowSource {
+    Jellyfin,
+    Plex,
+    Moonlight,
+}
+
+impl RowSource {
+    pub const ALL: [Self; 3] = [Self::Jellyfin, Self::Plex, Self::Moonlight];
+}
+
+/// When to ask one source for its rows, and how often it failed to answer.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RowsTimer {
+    pub due: Option<Instant>,
+    misses: u32,
+}
+
+/// Quick retries after a miss: about six minutes in all. A server still off
+/// then waits for the regular refresh, or for a return to Luma.
+const ROWS_RETRIES: u32 = 10;
+
+impl RowsTimer {
+    pub fn now(&mut self) {
+        self.misses = 0;
+        self.due = Some(Instant::now());
+    }
+
+    /// No answer: again after 2 s, then 4 s, up to a minute. A request that is
+    /// due sooner stays.
+    pub fn answered(&mut self, answered: bool) {
+        if answered {
+            self.misses = 0;
+            return;
+        }
+        self.misses = self.misses.saturating_add(1);
+        if self.misses <= ROWS_RETRIES {
+            let wait = Duration::from_secs((1 << self.misses.min(6)).min(60));
+            let retry = Instant::now() + wait;
+            self.due = Some(self.due.map_or(retry, |due| due.min(retry)));
+        }
+    }
+}
+
+/// The server answered, but will not give this list (signed out, library
+/// deleted): asking again soon changes nothing. Other errors are a server that
+/// is starting or busy.
+pub fn refused(status: u16) -> bool {
+    (400..500).contains(&status) && !matches!(status, 408 | 429)
 }
 
 /// (id, name, available now).
