@@ -2,6 +2,8 @@ mod aerial_video;
 mod app_artwork;
 mod branding;
 mod diagnostics;
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+mod first_picture;
 mod font;
 #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 mod hw_wallpaper;
