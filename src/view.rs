@@ -616,6 +616,36 @@ pub fn video_still_path(assets: &Assets, index: usize) -> String {
     ))
 }
 
+/// Brightness and opacity of the still that hides `shown` of the video plane,
+/// both under a black `scrim`. The TV adds the plane to Luma's picture as light,
+/// while Luma's own blending works on pixel values: an ordinary fade loses a
+/// quarter of the light halfway, and a scrim darkens the still more than the video.
+fn still_over_video(shown: f32, scrim: f32) -> (f32, f32) {
+    let through = 1. - scrim;
+    let opacity = 1. - through * (1. - shown);
+    (
+        (through * shown).powf(1. / 2.2) / opacity.max(0.001),
+        opacity,
+    )
+}
+#[cfg(test)]
+#[test]
+fn the_still_gives_way_to_the_video_without_a_dip() {
+    for scrim in [0., 0.1, 0.23] {
+        for step in 0..=20 {
+            let (tint, opacity) = still_over_video(step as f32 / 20., scrim);
+            // The same grey in the still and in the video, as the TV adds them.
+            let grey = 0.6_f32;
+            let light = (grey * tint * opacity).powf(2.2) + grey.powf(2.2) * (1. - opacity);
+            let video = grey.powf(2.2) * (1. - scrim);
+            assert!((light / video - 1.).abs() < 0.01, "{scrim} {step}");
+            // Under the usual scrim, only near-white is cut off. Without one
+            // (ambient mode), bright parts still dip a little.
+            assert!(scrim < 0.2 || tint < 1.2);
+        }
+    }
+}
+
 pub fn scene_with_pill(
     state: &State,
     assets: &Assets,
@@ -639,27 +669,38 @@ pub fn scene_with_pill(
             None if state.video_frame_ready => 0.,
             None => 1.,
         };
+        let clear = if state.page == Page::Home {
+            state.ambient_away(0.)
+        } else {
+            0.
+        };
+        let scrim = 0.23 * (1. - clear);
+        // The scrim goes into the still's own tint where the TV mixes it with
+        // the video plane.
+        let plane = cfg!(all(
+            feature = "webos",
+            target_os = "linux",
+            target_arch = "arm"
+        ));
+        let (tint, alpha) = if plane {
+            still_over_video(still_alpha, scrim)
+        } else {
+            (1., still_alpha)
+        };
         if still_alpha > 0. {
             out.draw.push(Draw::TintedImage(
                 video_still_path(assets, state.preferences.video_index),
                 Rect::new(0., 0., 1920., 1080.),
                 0.,
                 false,
-                // The still is the clip's exact first frame, at full brightness
-                // under the same scrim, so the live plane takes over in place.
-                [1., 1., 1., still_alpha],
+                // The still is the clip's exact first frame under the same
+                // scrim, so the live plane takes over in place.
+                [tint, tint, tint, alpha],
             ));
         }
-        let clear = if state.page == Page::Home {
-            state.ambient_away(0.)
-        } else {
-            0.
-        };
-        out.shape(
-            Rect::new(0., 0., 1920., 1080.),
-            0.,
-            c(0x04090f, 0.23 * (1. - clear)),
-        );
+        if !plane || still_alpha <= 0. {
+            out.shape(Rect::new(0., 0., 1920., 1080.), 0., c(0x04090f, scrim));
+        }
     } else if let Some((previous, start)) = &state.previous_background {
         out.image(
             assets.path(format!("wallpapers/{previous}.jpg")),
