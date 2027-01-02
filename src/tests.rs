@@ -3528,7 +3528,7 @@ fn leaving_a_scrolled_stack_row_glides_home_with_one_small_swing() {
 
 #[test]
 fn rows_are_asked_for_again_and_keep_the_focus() {
-    use crate::stacks::{StackConfig, StackItem};
+    use crate::stacks::{RowSource, StackConfig, StackItem};
     let cards = |ids: std::ops::RangeInclusive<i64>| -> Vec<StackItem> {
         ids.map(|id| StackItem {
             title: format!("Film {id}"),
@@ -3543,25 +3543,36 @@ fn rows_are_asked_for_again_and_keep_the_focus() {
     };
     let mut state = ready();
     state.preferences.stacks = vec![row(), row()];
-    // No answer: asked again soon, then less and less often, up to a minute.
-    let mut waits = vec![];
-    for _ in 0..8 {
-        state.rows_missed();
-        let due = state.rows_due.expect("asked again");
-        waits.push(
-            due.saturating_duration_since(std::time::Instant::now())
-                .as_secs_f32()
-                .round(),
-        );
+    // No answer: asked again soon, then less often, then only at the regular
+    // time. The other servers keep their own time.
+    let now = std::time::Instant::now();
+    let regular = now + std::time::Duration::from_secs(1800);
+    let wait = |state: &State, source: RowSource| {
+        let due = state.rows[source as usize].due.expect("asked again");
+        due.saturating_duration_since(now).as_secs_f32().round()
+    };
+    let miss = |state: &mut State| {
+        // What a request does before its answer comes.
+        state.rows[RowSource::Plex as usize].due = Some(regular);
+        state.rows_answered(RowSource::Plex, false);
+        wait(state, RowSource::Plex)
+    };
+    for timer in &mut state.rows {
+        timer.due = Some(regular);
     }
-    assert_eq!(waits, [2., 4., 8., 16., 32., 60., 60., 60.]);
-    state.rows_now();
-    assert!(
-        state
-            .rows_due
-            .is_some_and(|due| due <= std::time::Instant::now())
+    let waits: Vec<f32> = (0..12).map(|_| miss(&mut state)).collect();
+    assert_eq!(
+        waits,
+        [2., 4., 8., 16., 32., 60., 60., 60., 60., 60., 1800., 1800.]
     );
-    assert_eq!(state.rows_misses, 0);
+    assert!((wait(&state, RowSource::Jellyfin) - 1800.).abs() < f32::EPSILON);
+    // One answer, and the next miss is asked again soon.
+    state.rows_answered(RowSource::Plex, true);
+    assert!((miss(&mut state) - 2.).abs() < f32::EPSILON);
+    // Luma was left: an answer that comes late does not delay the return.
+    state.rows_now();
+    state.rows_answered(RowSource::Plex, false);
+    assert!(wait(&state, RowSource::Plex).abs() < f32::EPSILON);
 
     // The second row comes first; focus follows it when the first one fills.
     state.row_items(1, cards(1..=3));

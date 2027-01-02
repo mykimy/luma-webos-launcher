@@ -167,6 +167,8 @@ pub enum Update {
     Items(Vec<StackItem>, Vec<Game>),
     Status(String),
     HostOnline(bool),
+    /// The game list was asked for; `false` when the PC did not answer.
+    RowsAnswered(bool),
     Running(i64),
     GameQuit(Result<(), String>),
 }
@@ -390,6 +392,7 @@ impl Service {
                         thread::spawn(move || match fetch(&link, &cache) {
                             Ok((items, mut games)) => {
                                 let _ = updates.send(Update::HostOnline(true));
+                                let _ = updates.send(Update::RowsAnswered(true));
                                 let _ = updates.send(Update::Items(items, games.clone()));
                                 // Shrink new covers after the row is up, never before it.
                                 let mut changed = false;
@@ -416,6 +419,7 @@ impl Service {
                             }
                             Err(err) => {
                                 let _ = updates.send(Update::HostOnline(false));
+                                let _ = updates.send(Update::RowsAnswered(false));
                                 let (items, games) = load_cached(&cache, &link.host_uuid);
                                 if !items.is_empty() {
                                     let _ = updates.send(Update::Items(items, games));

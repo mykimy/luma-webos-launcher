@@ -59,6 +59,7 @@ use sdl2::{
     mouse::MouseButton,
     video::GLProfile,
 };
+use stacks::RowSource;
 use state::{Direction, Effect, Overlay, State, Target};
 use std::{
     collections::VecDeque,
@@ -1041,7 +1042,9 @@ fn jellyfin_tick(state: &mut State, preferences_path: &std::path::Path, platform
                     .send(jellyfin::Command::Views(state.preferences.jellyfin.clone()));
             }
             jellyfin::Response::Items(index, items) => state.row_items(index, items),
-            jellyfin::Response::RowsMissed => state.rows_missed(),
+            jellyfin::Response::RowsAnswered(answered) => {
+                state.rows_answered(RowSource::Jellyfin, answered);
+            }
             jellyfin::Response::Views(views) => state.jellyfin_views = views,
             jellyfin::Response::Details(detail) => state.media_detail(*detail),
             jellyfin::Response::Album(album) => state.album_details(*album),
@@ -1141,7 +1144,9 @@ fn plex_tick(state: &mut State, preferences_path: &std::path::Path, platform: &P
                 plex_service().send(plex::Command::Views(state.preferences.plex.clone()));
             }
             plex::Response::Items(index, items) => state.row_items(index, items),
-            plex::Response::RowsMissed => state.rows_missed(),
+            plex::Response::RowsAnswered(answered) => {
+                state.rows_answered(RowSource::Plex, answered);
+            }
             plex::Response::Views(views) => state.plex_views = views,
             plex::Response::Details(detail) => state.media_detail(*detail),
             plex::Response::Play(mut request) => {
@@ -1260,6 +1265,9 @@ fn moonlight_tick(state: &mut State, preferences_path: &std::path::Path, platfor
                 if state.settings_level != state::SettingsLevel::MoonlightPin {
                     state.moonlight_status = Some(message);
                 }
+            }
+            moonlight::Update::RowsAnswered(answered) => {
+                state.rows_answered(RowSource::Moonlight, answered);
             }
             moonlight::Update::HostOnline(online) => {
                 state.moonlight_online = online;
@@ -1537,10 +1545,17 @@ fn web_player_params(state: &State, request: &player::OpenRequest) -> serde_json
     })
 }
 
-/// Asks the servers for every row's cards, and sets when to ask next.
+/// Asks every server for its rows' cards.
 fn stacks_refresh(state: &mut State) {
-    state.rows_due = Some(Instant::now() + ROWS_EVERY);
-    if state.preferences.plex.linked() {
+    for source in RowSource::ALL {
+        rows_refresh(state, source);
+    }
+}
+
+/// Asks one server for its rows' cards, and sets when to ask next.
+fn rows_refresh(state: &mut State, source: RowSource) {
+    state.rows[source as usize].due = Some(Instant::now() + ROWS_EVERY);
+    if source == RowSource::Plex && state.preferences.plex.linked() {
         let wanted = state
             .preferences
             .stacks
@@ -1553,7 +1568,7 @@ fn stacks_refresh(state: &mut State) {
             plex_service().send(plex::Command::Fetch(state.preferences.plex.clone(), wanted));
         }
     }
-    if state.preferences.jellyfin.linked() {
+    if source == RowSource::Jellyfin && state.preferences.jellyfin.linked() {
         let wanted = state
             .preferences
             .stacks
@@ -1569,7 +1584,7 @@ fn stacks_refresh(state: &mut State) {
             ));
         }
     }
-    if state.preferences.moonlight.paired {
+    if source == RowSource::Moonlight && state.preferences.moonlight.paired {
         // One Apollo list feeds every Games stack.
         if state
             .preferences
@@ -3655,8 +3670,11 @@ fn run() -> Result<(), String> {
         plex_tick(&mut state, &preferences_path, &platform);
         moonlight_tick(&mut state, &preferences_path, &platform);
         library_tick(&mut state, &preferences_path);
-        if visible && state.rows_due.is_some_and(|due| Instant::now() >= due) {
-            stacks_refresh(&mut state);
+        for source in RowSource::ALL {
+            let due = state.rows[source as usize].due;
+            if visible && due.is_some_and(|due| Instant::now() >= due) {
+                rows_refresh(&mut state, source);
+            }
         }
         if state.music.tick() {
             state.music_changed();

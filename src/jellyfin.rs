@@ -83,8 +83,8 @@ pub enum Response {
     Linked(JellyfinLink),
     Failed(String),
     Items(usize, Vec<StackItem>),
-    /// At least one row got no answer from the server.
-    RowsMissed,
+    /// All rows were asked for; `false` when one of them got no answer.
+    RowsAnswered(bool),
     Views(Vec<(String, String)>),
     Details(Box<Detail>),
     Play(Box<crate::player::OpenRequest>),
@@ -174,6 +174,7 @@ fn item_of(id: i64) -> Option<String> {
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(5)))
         .timeout_global(Some(Duration::from_secs(20)))
         .http_status_as_error(false)
         .build()
@@ -204,13 +205,20 @@ fn read(mut response: ureq::http::Response<ureq::Body>) -> Option<Value> {
     serde_json::from_str(&text).ok()
 }
 
-fn get(agent: &ureq::Agent, link: &JellyfinLink, path: &str) -> Option<Value> {
-    let response = agent
+fn send(
+    agent: &ureq::Agent,
+    link: &JellyfinLink,
+    path: &str,
+) -> Option<ureq::http::Response<ureq::Body>> {
+    agent
         .get(&format!("{}{path}", link.server))
         .header("Authorization", &auth(&link.device_id, &link.token))
         .call()
-        .ok()?;
-    read(response)
+        .ok()
+}
+
+fn get(agent: &ureq::Agent, link: &JellyfinLink, path: &str) -> Option<Value> {
+    read(send(agent, link, path)?)
 }
 
 /// "192.168.1.5" → "http://192.168.1.5:8096"; keeps a scheme, port and path given.
@@ -526,7 +534,11 @@ fn collection_items(
             )
         }
     };
-    get(agent, link, &path).map(|body| list(Some(body)))
+    let response = send(agent, link, &path)?;
+    if crate::stacks::refused(response.status().as_u16()) {
+        return Some(vec![]);
+    }
+    read(response).map(|body| list(Some(body)))
 }
 
 /// (Jellyfin id, title) the card shows: an episode opens its series.
@@ -634,9 +646,7 @@ fn fetch(
         }
         let _ = reply.send(Response::Items(index, cards));
     }
-    if missed {
-        let _ = reply.send(Response::RowsMissed);
-    }
+    let _ = reply.send(Response::RowsAnswered(!missed));
 }
 
 /// Cards per Library page: eight rows of six.
@@ -1300,7 +1310,8 @@ fn play(reply: &mpsc::Sender<Response>, link: &JellyfinLink, request: PlayReques
 mod tests {
     use super::*;
 
-    /// A server that does not answer must not empty the row; an empty list must.
+    /// A server that does not answer must not empty the row; an empty list or a
+    /// refusal must.
     #[test]
     fn a_missed_row_is_not_an_empty_row() {
         use std::io::{Read, Write};
@@ -1313,22 +1324,35 @@ mod tests {
         let cache = std::env::temp_dir();
         let (tx, rx) = mpsc::channel();
         let server = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let _ = stream.read(&mut [0; 4096]);
-            let body = "{\"Items\":[]}";
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
+            for status in [
+                "200 OK",
+                "401 Unauthorized",
+                "404 Not Found",
+                "503 Starting",
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let _ = stream.read(&mut [0; 4096]);
+                let body = "{\"Items\":[]}";
+                let _ = write!(
+                    stream,
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+            }
         });
-        fetch(&tx, &cache, &link, vec![(3, "resume".into())]);
+        let ask = || fetch(&tx, &cache, &link, vec![(3, "resume".into())]);
+        for _ in 0..3 {
+            ask();
+            assert!(matches!(rx.try_recv(), Ok(Response::Items(3, items)) if items.is_empty()));
+            assert!(matches!(rx.try_recv(), Ok(Response::RowsAnswered(true))));
+        }
+        // Still starting, then gone: nothing listens on this port any more.
+        ask();
         server.join().unwrap();
-        assert!(matches!(rx.try_recv(), Ok(Response::Items(3, items)) if items.is_empty()));
-        assert!(rx.try_recv().is_err());
-        // The listener is gone: nothing answers on this port any more.
-        fetch(&tx, &cache, &link, vec![(3, "resume".into())]);
-        assert!(matches!(rx.try_recv(), Ok(Response::RowsMissed)));
+        ask();
+        for _ in 0..2 {
+            assert!(matches!(rx.try_recv(), Ok(Response::RowsAnswered(false))));
+        }
         assert!(rx.try_recv().is_err());
     }
 

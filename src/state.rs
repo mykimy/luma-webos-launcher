@@ -445,10 +445,8 @@ pub struct State {
     pub root: Option<crate::platform::RootStatus>,
     /// Fetched cards per configured stack (same order as preferences.stacks).
     pub stack_items: Vec<Vec<crate::stacks::StackItem>>,
-    /// When to ask the servers for the rows again.
-    pub rows_due: Option<Instant>,
-    /// Requests in a row that a server did not answer.
-    pub rows_misses: u32,
+    /// When to ask each server for its rows again, in `RowSource` order.
+    pub rows: [crate::stacks::RowsTimer; 3],
     /// Device code shown on the link page: (user code, site).
     /// Bookmark folders and collections of the linked account: (id, label).
     /// Last link or fetch problem, shown on the link page.
@@ -670,8 +668,7 @@ impl State {
             preferences,
             accent_transition: None,
             stack_items: vec![],
-            rows_due: None,
-            rows_misses: 0,
+            rows: Default::default(),
             jellyfin_servers: vec![],
             jellyfin_selected: None,
             jellyfin_code: None,
@@ -5168,15 +5165,13 @@ impl State {
 
     /// Ask for the rows at the next turn of the loop with Luma in front.
     pub fn rows_now(&mut self) {
-        self.rows_misses = 0;
-        self.rows_due = Some(Instant::now());
+        for timer in &mut self.rows {
+            timer.now();
+        }
     }
 
-    /// A server did not answer: ask again after 2 s, then 4 s, up to a minute.
-    pub fn rows_missed(&mut self) {
-        self.rows_misses = (self.rows_misses + 1).min(6);
-        let wait = (1u64 << self.rows_misses).min(60);
-        self.rows_due = Some(Instant::now() + std::time::Duration::from_secs(wait));
+    pub fn rows_answered(&mut self, source: crate::stacks::RowSource, answered: bool) {
+        self.rows[source as usize].answered(answered);
     }
 
     /// New cards for a stack. Focus stays in its row: rows without cards are
