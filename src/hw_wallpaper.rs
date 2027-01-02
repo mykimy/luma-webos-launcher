@@ -149,8 +149,9 @@ fn media_wanted() -> bool {
 }
 pub struct Player {
     media: Option<Media>,
-    /// Clips the media player did not show: NDL plays them.
+    /// Clips the media player did not show: NDL has them for one turn.
     ndl_only: BTreeSet<usize>,
+    /// Clips in a row that NDL then did show: not the network's fault.
     media_failures: u8,
     /// It has shown a clip on this TV, so a failure is a passing one.
     media_works: bool,
@@ -319,7 +320,7 @@ impl Player {
         let clip = crate::video_catalog::all().get(index)?;
         // The end of a clip is known from its length only.
         crate::video_catalog::duration_seconds(index)?;
-        if self.ndl_only.contains(&index) || clip.sound {
+        if self.media_failures >= MEDIA_FAILURES || self.ndl_only.contains(&index) || clip.sound {
             return None;
         }
         Some(if clip.looped {
@@ -351,9 +352,9 @@ impl Player {
             })
     }
     pub fn stop(&mut self) {
+        // The next start gives every clip another chance.
+        self.ndl_only.clear();
         if self.media_works {
-            // The next start gives every clip another chance.
-            self.ndl_only.clear();
             self.media_failures = 0;
         }
         self.prepared = None;
@@ -493,12 +494,8 @@ impl Player {
         }
     }
     fn start(&mut self, index: usize) -> Result<(), String> {
-        let mut cached = None;
-        if let Some(mut prepared) = self.prepared.take() {
-            if prepared.index == index {
-                cached = prepared.child.take();
-            }
-        }
+        // Ends the demuxer when dropped, unless NDL takes it over below.
+        let prepared = self.prepared.take().filter(|p| p.index == index);
         self.stop_session();
         log_transition_event(index, "open_begin");
         let entry = crate::video_catalog::all()
@@ -516,7 +513,7 @@ impl Player {
             return Ok(());
         }
         // The download starts first, so it runs while the decoder opens.
-        let mut child = match cached {
+        let mut child = match prepared.and_then(|mut p| p.child.take()) {
             Some(child) => child,
             None => Self::spawn_demux(index)?,
         };
@@ -721,6 +718,9 @@ impl Player {
         shuffle: bool,
         seed: u64,
     ) -> Option<usize> {
+        if let Some(media) = &mut self.media {
+            media.settle();
+        }
         let Some(index) = wanted else {
             if self.index.is_some() {
                 self.stop();
@@ -777,11 +777,7 @@ impl Player {
             // The next turn opens this clip with NDL.
             eprintln!("Video wallpaper {index}: no picture, trying NDL");
             self.ndl_only.insert(index);
-            self.media_failures += 1;
             self.stop_session();
-            if self.media_failures >= MEDIA_FAILURES {
-                self.ndl_only.extend(0..crate::video_catalog::all().len());
-            }
             return None;
         }
         if self.active() && self.first_playing.is_none() {
@@ -789,6 +785,8 @@ impl Player {
             if self.media_open() {
                 self.media_works = true;
                 self.media_failures = 0;
+            } else if self.ndl_only.contains(&index) {
+                self.media_failures = self.media_failures.saturating_add(1);
             }
         }
         if self.first_playing.is_some() {
@@ -805,10 +803,13 @@ impl Player {
         let media_ended = self.media_ended(index);
         if turn_over
             || media_ended
+            || self.media.as_ref().is_some_and(Media::offline)
             || self.finished.load(Ordering::Relaxed)
             || (!self.handle.is_null() && unsafe { (self.ended)(self.handle) } != 0)
         {
             let completed = self.active() || media_ended;
+            // NDL had its turn; without a picture, the network was down.
+            self.ndl_only.remove(&index);
             let next = completed
                 .then(|| crate::video_catalog::next_index(index, excluded, shuffle, seed))
                 .flatten()

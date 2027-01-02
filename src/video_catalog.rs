@@ -127,9 +127,19 @@ pub fn store(bytes: &[u8], path: &Path) -> Result<(), String> {
     }
     // Under its name only once complete.
     let partial = path.with_extension("part");
-    std::fs::write(&partial, bytes)
-        .and_then(|()| std::fs::rename(&partial, path))
-        .map_err(|error| error.to_string())
+    let written = std::fs::File::create(&partial)
+        .and_then(|mut file| {
+            std::io::Write::write_all(&mut file, bytes)?;
+            // On the disk before it gets its name: a power cut would leave
+            // an empty file that looks complete.
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&partial, path));
+    if written.is_err() {
+        // A full disk must not stay full: the settings are saved there too.
+        let _ = std::fs::remove_file(&partial);
+    }
+    written.map_err(|error| error.to_string())
 }
 /// Catalog size before preferences recorded `known_clips`.
 pub const CLIPS_BEFORE_TRACKING: usize = 289;
@@ -485,6 +495,19 @@ mod tests {
             let next = next_index(289, &alone, shuffle, 7);
             assert!(!loop_turn_over(289, 9_999., next));
         }
+    }
+    #[test]
+    fn a_failed_save_leaves_nothing_behind() {
+        let folder = std::env::temp_dir().join(format!("luma-store-{}", std::process::id()));
+        let target = folder.join("clip.mp4");
+        store(b"clip", &target).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"clip");
+        // A folder in the way: the file cannot get its name.
+        let taken = folder.join("taken.mp4");
+        std::fs::create_dir_all(taken.join("full")).unwrap();
+        assert!(store(b"clip", &taken).is_err());
+        assert!(!folder.join("taken.part").exists());
+        std::fs::remove_dir_all(folder).unwrap();
     }
     #[test]
     fn every_clip_has_a_length_and_one_has_sound() {

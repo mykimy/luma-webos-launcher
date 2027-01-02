@@ -258,6 +258,30 @@ pub fn looped(file: &[u8], seconds: u32) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// Whether the boxes of a saved file fill it exactly. Reads their headers
+/// only: a file cut short or emptied by a power cut is found at once.
+pub fn is_whole(path: &std::path::Path) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let check = || -> Option<bool> {
+        let mut file = std::fs::File::open(path).ok()?;
+        let length = file.metadata().ok()?.len();
+        let (mut at, mut seen) = (0, vec![]);
+        while at < length {
+            let mut head = [0; 8];
+            file.seek(SeekFrom::Start(at)).ok()?;
+            file.read_exact(&mut head).ok()?;
+            let size = u64::from(be32(&head, 0)?);
+            if size < 8 {
+                return Some(false);
+            }
+            seen.push(head[4..].to_vec());
+            at += size;
+        }
+        Some(at == length && seen == [b"ftyp", b"moov", b"mdat"])
+    };
+    check().unwrap_or(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,6 +368,21 @@ mod tests {
         assert_eq!(be32(find(trak, b"tkhd").unwrap(), 20), Some(3000));
         assert_eq!(be32(path(trak, &[b"edts", b"elst"]), 8), Some(3000));
         assert_eq!(be32(path(trak, &[b"mdia", b"mdhd"]), 16), Some(90));
+    }
+    #[test]
+    fn a_saved_file_is_checked() {
+        let path = std::env::temp_dir().join(format!("luma-whole-{}.mp4", std::process::id()));
+        let good = looped(&clip(), 3).unwrap();
+        let whole = |bytes: &[u8]| {
+            std::fs::write(&path, bytes).unwrap();
+            is_whole(&path)
+        };
+        assert!(whole(&good));
+        assert!(!whole(&good[..good.len() - 1]));
+        assert!(!whole(b""));
+        assert!(!whole(&vec![0; good.len()]));
+        std::fs::remove_file(&path).unwrap();
+        assert!(!is_whole(&path));
     }
     #[test]
     fn a_damaged_file_is_refused() {

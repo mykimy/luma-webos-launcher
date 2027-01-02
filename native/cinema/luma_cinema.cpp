@@ -199,5 +199,28 @@ int luma_cinema_window_fit(const char *id,int vw,int vh){
  SDL_Rect org={0,0,vw,vh},src={0,0,vw,vh},dst={0,0,ww,wh};
  return SDL_webOSExportedSetCropRegion(id,&org,&src,&dst)?1:0;
 }
+// Video wallpaper: the caller owns the window and the threads. SDL reads the
+// remote's keys while it makes a window, so these two belong to the main thread.
+void luma_wall_place(const char *id){
+ if(!id||!id[0])return;
+ int pw=1920,ph=1080;
+ SDL_webOSGetPanelResolution(&pw,&ph);
+ SDL_Rect all={0,0,pw,ph};
+ SDL_webOSSetExportedWindow(id,&all,&all);
+ luma_cinema_window_fit(id,1920,1080);
+}
+// The rest may block until the TV answers: one worker thread.
+void *luma_wall_create(){
+ void *client=reinterpret_cast<void*>(uMediaClientCreate());
+ return client?client:reinterpret_cast<void*>(uMediaClientCreatePrivate());
+}
+int luma_wall_load(void *client,const char *uri,const char *window){
+ if(!client||!uri||!uri[0]||!window||!window[0])return 0;
+ std::string payload="{\"option\":{\"appId\":\"com.denisefremov.luma\",\"windowId\":\""+std::string(window)+"\"}}";
+ return uMediaClientLoad(client,const_cast<char*>(uri),kMedia,payload.data())?1:0;
+}
+int luma_wall_play(void *client){return client&&uMediaClientPlay(client)?1:0;}
+void luma_wall_unload(void *client){if(client)uMediaClientUnload(client);}
+void luma_wall_destroy(void *client){if(client){uMediaClientUnload(client);uMediaClientDestroy(client);}}
 void luma_cinema_window_destroy(const char *id){if(id&&id[0])SDL_webOSDestroyExportedWindow(id);}
 }
