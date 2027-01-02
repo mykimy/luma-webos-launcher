@@ -1,9 +1,13 @@
 //! Zero-RGB-copy hardware wallpaper for rooted webOS 5+ LG TVs.
+//! Clips go to the TV's media player first (`media_wallpaper`); what follows
+//! is the NDL path, kept for those it does not show.
 //! Online H.264 is demuxed, not decoded by the CPU; Starfish renders into an
 //! exported SDL video plane underneath Luma's transparent GLES foreground.
 //! The code never downloads every file or caches the entire video collection.
 #![cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+use crate::media_wallpaper::{Media, Source};
 use std::{
+    collections::BTreeSet,
     ffi::{CString, c_void},
     io::{Read, Write},
     os::raw::{c_char, c_int},
@@ -131,7 +135,26 @@ impl Drop for Prepared {
         }
     }
 }
+/// Length given to a looped clip in the media player. At its end it starts
+/// again like any other clip, behind its still.
+const LOOP_SECONDS: u32 = 3600;
+/// Clips in a row the media player did not show before it is left alone.
+const MEDIA_FAILURES: u8 = 3;
+/// Developer switch to compare both players on the TV.
+fn media_wanted() -> bool {
+    std::fs::read_to_string("/media/developer/com.denisefremov.luma/video-tuning.json")
+        .ok()
+        .and_then(|content| serde_json::from_str::<serde_json::Value>(&content).ok())
+        .is_none_or(|value| value["player"] != "ndl")
+}
 pub struct Player {
+    media: Option<Media>,
+    /// Clips the media player did not show: NDL has them for one turn.
+    ndl_only: BTreeSet<usize>,
+    /// Clips in a row that NDL then did show: not the network's fault.
+    media_failures: u8,
+    /// It has shown a clip on this TV, so a failure is a passing one.
+    media_works: bool,
     lib: *mut c_void,
     open: Open,
     feed: Feed,
@@ -224,6 +247,10 @@ impl Player {
             }
         };
         Ok(Self {
+            media: media_wanted().then(Media::new).flatten(),
+            ndl_only: BTreeSet::new(),
+            media_failures: 0,
+            media_works: false,
             lib,
             open,
             feed,
@@ -274,14 +301,70 @@ impl Player {
         crate::video_catalog::all().len()
     }
     pub fn active(&self) -> bool {
-        !self.handle.is_null() && unsafe { (self.rendered)(self.handle) } > 0
+        self.media.as_ref().is_some_and(Media::shown)
+            || !self.handle.is_null() && unsafe { (self.rendered)(self.handle) } > 0
+    }
+    /// No player of this wallpaper holds the TV's main picture.
+    pub fn plane_free(&self) -> bool {
+        self.handle.is_null() && self.media_released()
+    }
+    fn media_released(&self) -> bool {
+        self.media.as_ref().is_none_or(Media::released)
+    }
+    fn media_open(&self) -> bool {
+        self.media.as_ref().is_some_and(Media::is_open)
+    }
+    /// What the media player opens for a clip; None leaves it to NDL.
+    fn media_source(&self, index: usize) -> Option<Source> {
+        self.media.as_ref()?;
+        let clip = crate::video_catalog::all().get(index)?;
+        // The end of a clip is known from its length only.
+        crate::video_catalog::duration_seconds(index)?;
+        if self.media_failures >= MEDIA_FAILURES || self.ndl_only.contains(&index) || clip.sound {
+            return None;
+        }
+        Some(if clip.looped {
+            Source::Loop {
+                url: clip.url.clone(),
+                file: crate::video_catalog::loop_file(index)?,
+                seconds: LOOP_SECONDS,
+            }
+        } else {
+            Source::Stream(clip.url.clone())
+        })
+    }
+    /// The clip in the media player has played to its end.
+    fn media_ended(&self, index: usize) -> bool {
+        let length = if crate::video_catalog::all()[index].looped {
+            Some(f64::from(LOOP_SECONDS))
+        } else {
+            crate::video_catalog::duration_seconds(index)
+        };
+        // A picture that goes away in the last seconds is the end as well.
+        let early = if self.media.as_ref().is_some_and(Media::failed) {
+            3.
+        } else {
+            0.
+        };
+        self.media_open()
+            && self.first_playing.is_some_and(|started| {
+                length.is_some_and(|length| started.elapsed().as_secs_f64() >= length - early)
+            })
     }
     pub fn stop(&mut self) {
+        // The next start gives every clip another chance.
+        self.ndl_only.clear();
+        if self.media_works {
+            self.media_failures = 0;
+        }
         self.prepared = None;
         self.stop_session();
     }
     fn stop_session(&mut self) {
         let closing_index = self.index;
+        if let Some(media) = &mut self.media {
+            media.close();
+        }
         self.stopping.store(true, Ordering::Relaxed);
         if let Some(reader) = &self.reader {
             reader.thread().unpark();
@@ -376,7 +459,7 @@ impl Player {
         {
             self.prepared = None;
         }
-        if self.prepared.is_some() {
+        if self.prepared.is_some() || self.media_source(index).is_some() {
             return;
         }
         // Amazon HEVC: no speculative requests or timing changes.
@@ -411,12 +494,8 @@ impl Player {
         }
     }
     fn start(&mut self, index: usize) -> Result<(), String> {
-        let mut cached = None;
-        if let Some(mut prepared) = self.prepared.take() {
-            if prepared.index == index {
-                cached = prepared.child.take();
-            }
-        }
+        // Ends the demuxer when dropped, unless NDL takes it over below.
+        let prepared = self.prepared.take().filter(|p| p.index == index);
         self.stop_session();
         log_transition_event(index, "open_begin");
         let entry = crate::video_catalog::all()
@@ -426,8 +505,15 @@ impl Player {
         if !url.starts_with("https://") || url.len() > 2048 || url.contains(['\n', '\r', '\0']) {
             return Err("Invalid streaming URL".into());
         }
+        if let Some(source) = self.media_source(index)
+            && let Some(media) = &mut self.media
+        {
+            media.open(index, source);
+            self.index = Some(index);
+            return Ok(());
+        }
         // The download starts first, so it runs while the decoder opens.
-        let mut child = match cached {
+        let mut child = match prepared.and_then(|mut p| p.child.take()) {
             Some(child) => child,
             None => Self::spawn_demux(index)?,
         };
@@ -632,6 +718,9 @@ impl Player {
         shuffle: bool,
         seed: u64,
     ) -> Option<usize> {
+        if let Some(media) = &mut self.media {
+            media.settle();
+        }
         let Some(index) = wanted else {
             if self.index.is_some() {
                 self.stop();
@@ -662,6 +751,13 @@ impl Player {
                     return None;
                 }
             }
+            // NDL cannot open while the media player still holds the picture.
+            if self.media_source(index).is_none() && !self.media_released() {
+                if self.media_open() {
+                    self.stop_session();
+                }
+                return None;
+            }
             match self.start(index) {
                 Ok(()) => self.failed = None,
                 Err(e) => {
@@ -677,8 +773,21 @@ impl Player {
         if self.clip_ended {
             return None;
         }
+        if self.media.as_ref().is_some_and(Media::failed) && !self.media_ended(index) {
+            // The next turn opens this clip with NDL.
+            eprintln!("Video wallpaper {index}: no picture, trying NDL");
+            self.ndl_only.insert(index);
+            self.stop_session();
+            return None;
+        }
         if self.active() && self.first_playing.is_none() {
             self.first_playing = Some(Instant::now());
+            if self.media_open() {
+                self.media_works = true;
+                self.media_failures = 0;
+            } else if self.ndl_only.contains(&index) {
+                self.media_failures = self.media_failures.saturating_add(1);
+            }
         }
         if self.first_playing.is_some() {
             self.maybe_prefetch(index, excluded, shuffle, seed);
@@ -691,11 +800,16 @@ impl Player {
                 self.next_choice_cache.latest(),
             )
         });
+        let media_ended = self.media_ended(index);
         if turn_over
+            || media_ended
+            || self.media.as_ref().is_some_and(Media::offline)
             || self.finished.load(Ordering::Relaxed)
             || (!self.handle.is_null() && unsafe { (self.ended)(self.handle) } != 0)
         {
-            let completed = self.active();
+            let completed = self.active() || media_ended;
+            // NDL had its turn; without a picture, the network was down.
+            self.ndl_only.remove(&index);
             let next = completed
                 .then(|| crate::video_catalog::next_index(index, excluded, shuffle, seed))
                 .flatten()

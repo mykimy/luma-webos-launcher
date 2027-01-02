@@ -1,13 +1,13 @@
 //! Source metadata and stable-id selection for streaming wallpapers.
 use serde::Deserialize;
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+use std::path::Path;
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+use std::path::PathBuf;
 use std::{
     collections::BTreeSet,
     hash::{DefaultHasher, Hash, Hasher},
-    path::{Path, PathBuf},
-    sync::{
-        OnceLock,
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-    },
+    sync::OnceLock,
 };
 
 #[derive(Debug, Deserialize)]
@@ -24,61 +24,41 @@ pub struct Video {
     #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
     #[serde(default)]
     pub looped: bool,
-    /// Its first frame, for a clip whose licence keeps it out of the package.
+    /// Carries a sound track, which only NDL leaves out.
+    #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
     #[serde(default)]
-    pub still_url: Option<String>,
+    pub sound: bool,
+    /// Width and height of its picture, where not 1920 x 1080.
+    #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+    #[serde(default = "full_hd")]
+    pub size: [i32; 2],
 }
-static STILL_FOLDER: OnceLock<PathBuf> = OnceLock::new();
-/// Where downloaded stills are kept. Without it, none is used or fetched.
-pub fn keep_stills_in(folder: PathBuf) {
-    let _ = STILL_FOLDER.set(folder);
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+fn full_hd() -> [i32; 2] {
+    [1920, 1080]
 }
-fn still_file(index: usize) -> Option<(&'static str, PathBuf)> {
-    let video = all().get(index)?;
-    let url = video.still_url.as_deref()?;
-    Some((url, STILL_FOLDER.get()?.join(format!("{}.jpg", video.id))))
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+static LOOP_FOLDER: OnceLock<PathBuf> = OnceLock::new();
+/// Where looped clips are kept. Without it, none is.
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+pub fn keep_loops_in(folder: PathBuf) {
+    let _ = LOOP_FOLDER.set(folder);
 }
-static FETCHING: AtomicBool = AtomicBool::new(false);
-/// The clip whose still was fetched since the last `fetch_still` call.
-static NEW_STILL: AtomicUsize = AtomicUsize::new(usize::MAX);
-/// The downloaded still of a clip. One that lands while its clip is on screen
-/// waits for the next `fetch_still`: the picture being shown was decoded ahead
-/// of time, and a swap would decode the new one in the middle of a frame.
-pub fn downloaded_still(index: usize) -> Option<String> {
-    if NEW_STILL.load(Ordering::Acquire) == index {
-        return None;
-    }
-    let (_, path) = still_file(index)?;
-    path.is_file().then(|| path.to_string_lossy().into_owned())
+/// A whole looped clip; these are short.
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+pub fn download_clip(url: &str) -> Result<Vec<u8>, String> {
+    fetch(url, 32 * 1024 * 1024, 90)
 }
-/// Downloads the still of a clip that has one, once. A failed download is
-/// tried again on the next call. Call before the stills are decoded ahead.
-pub fn fetch_still(index: usize) {
-    if !FETCHING.load(Ordering::Acquire) {
-        NEW_STILL.store(usize::MAX, Ordering::Release);
-    }
-    let Some((url, path)) = still_file(index) else {
-        return;
-    };
-    if path.is_file() || FETCHING.swap(true, Ordering::AcqRel) {
-        return;
-    }
-    NEW_STILL.store(index, Ordering::Release);
-    let started = std::thread::Builder::new()
-        .name("luma-still-fetch".into())
-        .spawn(move || {
-            if let Err(error) = download(url).and_then(|bytes| store_still(&bytes, &path)) {
-                eprintln!("Wallpaper still: {error}");
-            }
-            FETCHING.store(false, Ordering::Release);
-        });
-    if started.is_err() {
-        FETCHING.store(false, Ordering::Release);
-    }
+/// Where the rewritten file of a looped clip is kept.
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+pub fn loop_file(index: usize) -> Option<PathBuf> {
+    let video = all().get(index).filter(|video| video.looped)?;
+    Some(LOOP_FOLDER.get()?.join(format!("{}.mp4", video.id)))
 }
-fn download(url: &str) -> Result<Vec<u8>, String> {
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+fn fetch(url: &str, limit: u64, seconds: u64) -> Result<Vec<u8>, String> {
     ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(20)))
+        .timeout_global(Some(std::time::Duration::from_secs(seconds)))
         .build()
         .new_agent()
         .get(url)
@@ -86,28 +66,30 @@ fn download(url: &str) -> Result<Vec<u8>, String> {
         .map_err(|error| error.to_string())?
         .body_mut()
         .with_config()
-        .limit(4 * 1024 * 1024)
+        .limit(limit)
         .read_to_vec()
         .map_err(|error| error.to_string())
 }
-/// Saved at 1080p like the packaged stills: a 4K JPEG is slow to decode.
-fn store_still(bytes: &[u8], path: &Path) -> Result<(), String> {
-    let image = image::load_from_memory(bytes)
-        .map_err(|error| error.to_string())?
-        .resize_exact(1920, 1080, image::imageops::FilterType::Triangle)
-        .into_rgb8();
-    let mut jpeg = vec![];
-    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 92)
-        .encode_image(&image)
-        .map_err(|error| error.to_string())?;
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+pub fn store(bytes: &[u8], path: &Path) -> Result<(), String> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     }
     // Under its name only once complete.
     let partial = path.with_extension("part");
-    std::fs::write(&partial, jpeg)
-        .and_then(|()| std::fs::rename(&partial, path))
-        .map_err(|error| error.to_string())
+    let written = std::fs::File::create(&partial)
+        .and_then(|mut file| {
+            std::io::Write::write_all(&mut file, bytes)?;
+            // On the disk before it gets its name: a power cut would leave
+            // an empty file that looks complete.
+            file.sync_all()
+        })
+        .and_then(|()| std::fs::rename(&partial, path));
+    if written.is_err() {
+        // A full disk must not stay full: the settings are saved there too.
+        let _ = std::fs::remove_file(&partial);
+    }
+    written.map_err(|error| error.to_string())
 }
 /// Catalog size before preferences recorded `known_clips`.
 pub const CLIPS_BEFORE_TRACKING: usize = 289;
@@ -367,7 +349,7 @@ mod tests {
     #[test]
     fn prefetch_duration_metadata_matches_catalog() {
         assert!(duration_seconds(0).is_some_and(|v| v > 60.0));
-        assert_eq!(duration_seconds(139), None); // Amazon is untouched
+        assert!(duration_seconds(139).is_some_and(|v| v > 45.0));
         assert!(duration_seconds(251).is_some_and(|v| v > 45.0));
         assert!(duration_seconds(271).is_some_and(|v| v > 45.0));
         assert_eq!(duration_seconds(290), None);
@@ -413,7 +395,7 @@ mod tests {
             290
         );
         assert!(duration_seconds(0).is_some_and(|v| v > 60.0));
-        assert_eq!(duration_seconds(139), None); // Amazon is untouched
+        assert!(duration_seconds(139).is_some_and(|v| v > 45.0));
         assert!(duration_seconds(251).is_some_and(|v| v > 45.0));
         assert!(duration_seconds(271).is_some_and(|v| v > 45.0));
         assert_eq!(duration_seconds(290), None);
@@ -436,22 +418,6 @@ mod tests {
         assert!(!toggle(&mut last, 0));
     }
     #[test]
-    fn downloaded_still_is_saved_at_1080p_and_never_half_written() {
-        assert!(all()[289].still_url.is_some());
-        let folder = std::env::temp_dir().join(format!("luma-still-{}", std::process::id()));
-        let path = folder.join("clip.mp4.jpg");
-        let mut source = std::io::Cursor::new(vec![]);
-        image::RgbImage::from_pixel(384, 216, image::Rgb([90, 40, 160]))
-            .write_to(&mut source, image::ImageFormat::Png)
-            .unwrap();
-        assert!(store_still(b"<html>not found</html>", &path).is_err());
-        assert!(!path.exists());
-        store_still(source.get_ref(), &path).unwrap();
-        assert_eq!(image::image_dimensions(&path).unwrap(), (1920, 1080));
-        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
-        std::fs::remove_dir_all(&folder).unwrap();
-    }
-    #[test]
     fn looped_clip_yields_after_its_turn_unless_it_is_alone() {
         assert!(all()[289].looped);
         assert!(!loop_turn_over(289, 119., Some(0)));
@@ -463,6 +429,33 @@ mod tests {
             let next = next_index(289, &alone, shuffle, 7);
             assert!(!loop_turn_over(289, 9_999., next));
         }
+    }
+    #[test]
+    fn a_failed_save_leaves_nothing_behind() {
+        let folder = std::env::temp_dir().join(format!("luma-store-{}", std::process::id()));
+        let target = folder.join("clip.mp4");
+        store(b"clip", &target).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"clip");
+        // A folder in the way: the file cannot get its name.
+        let taken = folder.join("taken.mp4");
+        std::fs::create_dir_all(taken.join("full")).unwrap();
+        assert!(store(b"clip", &taken).is_err());
+        assert!(!folder.join("taken.part").exists());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+    #[test]
+    fn clips_of_another_size_say_so() {
+        for clip in all() {
+            let uhd = clip.url.contains("4k") || clip.url.contains("2160");
+            assert_eq!(clip.size == [3840, 2160], uhd, "{}", clip.id);
+        }
+    }
+    #[test]
+    fn every_clip_has_a_length_and_one_has_sound() {
+        // The media player reports no end: the length is what ends a clip.
+        assert!((0..all().len()).all(|i| duration_seconds(i).is_some_and(|s| s > 1.)));
+        let with_sound: Vec<_> = (0..all().len()).filter(|i| all()[*i].sound).collect();
+        assert_eq!(with_sound, [275]);
     }
     #[test]
     fn every_looped_clip_has_a_turn() {

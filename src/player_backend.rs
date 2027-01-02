@@ -266,7 +266,7 @@ fn video_size(event: &serde_json::Value) -> Option<(i32, i32)> {
 }
 
 #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
-mod native {
+pub mod native {
     //! Thin dlopen wrapper around libluma_cinema.so (window helpers + C facade).
     use std::ffi::{CStr, CString, c_char, c_void};
     pub struct Native {

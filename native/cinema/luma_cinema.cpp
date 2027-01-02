@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <sys/stat.h>
 #include <unistd.h>
 
 using Clock=std::chrono::steady_clock;
@@ -68,7 +69,12 @@ struct Cinema {
  }
  // Diagnostic trail next to Luma's other logs. Never receives URLs.
  static void note(const char *line){
-  if(FILE *f=fopen("/media/developer/com.denisefremov.luma/luma-cinema.log","a")){fprintf(f,"native %s\n",line);fclose(f);}
+  const char *path="/media/developer/com.denisefremov.luma/luma-cinema.log";
+  struct stat st;
+  // Every wallpaper clip adds lines; start over past 256 KB, keeping one copy.
+  if(stat(path,&st)==0 && st.st_size>256*1024)
+   rename(path,"/media/developer/com.denisefremov.luma/luma-cinema.prev.log");
+  if(FILE *f=fopen(path,"a")){fprintf(f,"native %s\n",line);fclose(f);}
  }
  // How the video surface is placed; a file switch lets us compare on the TV
  // without a rebuild: both (default), crop, set (2.2.81 behaviour), none.
@@ -193,5 +199,30 @@ int luma_cinema_window_fit(const char *id,int vw,int vh){
  SDL_Rect org={0,0,vw,vh},src={0,0,vw,vh},dst={0,0,ww,wh};
  return SDL_webOSExportedSetCropRegion(id,&org,&src,&dst)?1:0;
 }
+// Video wallpaper: the caller owns the window and the threads. SDL reads the
+// remote's keys while it makes a window, so these two belong to the main thread.
+// `vw` x `vh` must be the clip's real size: the TV scales another one only once
+// it knows the clip, and until then shows that many pixels of it, enlarged.
+void luma_wall_place(const char *id,int vw,int vh){
+ if(!id||!id[0])return;
+ int pw=1920,ph=1080;
+ SDL_webOSGetPanelResolution(&pw,&ph);
+ SDL_Rect all={0,0,pw,ph};
+ SDL_webOSSetExportedWindow(id,&all,&all);
+ luma_cinema_window_fit(id,vw,vh);
+}
+// The rest may block until the TV answers: one worker thread.
+void *luma_wall_create(){
+ void *client=reinterpret_cast<void*>(uMediaClientCreate());
+ return client?client:reinterpret_cast<void*>(uMediaClientCreatePrivate());
+}
+int luma_wall_load(void *client,const char *uri,const char *window){
+ if(!client||!uri||!uri[0]||!window||!window[0])return 0;
+ std::string payload="{\"option\":{\"appId\":\"com.denisefremov.luma\",\"windowId\":\""+std::string(window)+"\"}}";
+ return uMediaClientLoad(client,const_cast<char*>(uri),kMedia,payload.data())?1:0;
+}
+int luma_wall_play(void *client){return client&&uMediaClientPlay(client)?1:0;}
+void luma_wall_unload(void *client){if(client)uMediaClientUnload(client);}
+void luma_wall_destroy(void *client){if(client){uMediaClientUnload(client);uMediaClientDestroy(client);}}
 void luma_cinema_window_destroy(const char *id){if(id&&id[0])SDL_webOSDestroyExportedWindow(id);}
 }

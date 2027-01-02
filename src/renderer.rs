@@ -43,9 +43,12 @@ impl StillLoader {
                 for (path, frost) in jobs {
                     let decoded = open_image(&path).ok().map(|image| {
                         let frost = frost.then(|| frost_pixels(&image));
-                        // Nothing on screen is wider than 1920 logical pixels.
-                        let image = if image.width() > 1920 {
-                            image.resize(1920, 1920, image::imageops::FilterType::Triangle)
+                        // Nothing on screen is wider than 1920 logical pixels,
+                        // but a 4K clip's still is packaged at 1440p, to
+                        // stay as sharp as the clip that replaces it.
+                        let widest = if is_video_still(&path) { 2560 } else { 1920 };
+                        let image = if image.width() > widest {
+                            image.resize(widest, widest, image::imageops::FilterType::Triangle)
                         } else {
                             image
                         };

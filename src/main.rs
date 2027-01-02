@@ -8,9 +8,13 @@ mod hw_wallpaper;
 mod i18n;
 mod jellyfin;
 mod library;
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+mod loop_mp4;
 #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 mod luna;
 mod media;
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+mod media_wallpaper;
 mod model;
 mod moonlight;
 mod motion;
@@ -1885,8 +1889,9 @@ fn run() -> Result<(), String> {
     } else {
         default_preferences.clone()
     };
-    if webos && let Some(folder) = preferences_path.parent() {
-        video_catalog::keep_stills_in(folder.join("video-stills"));
+    #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+    if let Some(folder) = preferences_path.parent() {
+        video_catalog::keep_loops_in(folder.join("video-loops"));
     }
     // Start the preview with the user's current choices, but keep test favorites
     // and hidden placeholders out of their normal preferences file.
@@ -2697,9 +2702,11 @@ fn run() -> Result<(), String> {
             }
             #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
             {
-                // tick(None) above closes the NDL session synchronously; only then
+                // tick(None) above asked for the plane back; only once it is free
                 // may uMediaServer claim the main scaler for the movie.
-                player_backend::set_video_plane_free(state.playback.is_some() && !player.active());
+                player_backend::set_video_plane_free(
+                    state.playback.is_some() && player.plane_free(),
+                );
                 // A clip swap first paints the next still over the plane, then
                 // closes the old session, so the hand-off never shows black.
                 let active = player.showing();
@@ -3922,7 +3929,6 @@ fn run() -> Result<(), String> {
             if still_preload_key != Some(key) {
                 still_preload_key = Some(key);
                 let current = prefs.video_index;
-                video_catalog::fetch_still(current);
                 let excluded = &prefs.video_excluded;
                 let (shuffle, seed) = (prefs.video_shuffle, prefs.video_shuffle_seed);
                 let mut indices = vec![current];
