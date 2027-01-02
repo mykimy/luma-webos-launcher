@@ -3602,6 +3602,63 @@ fn leaving_a_scrolled_stack_row_glides_home_with_one_small_swing() {
 }
 
 #[test]
+fn rows_are_asked_for_again_and_keep_the_focus() {
+    use crate::stacks::{StackConfig, StackItem};
+    let cards = |ids: std::ops::RangeInclusive<i64>| -> Vec<StackItem> {
+        ids.map(|id| StackItem {
+            title: format!("Film {id}"),
+            poster: None,
+            id,
+        })
+        .collect()
+    };
+    let row = || StackConfig {
+        source: "jellyfin".into(),
+        ..Default::default()
+    };
+    let mut state = ready();
+    state.preferences.stacks = vec![row(), row()];
+    // No answer: asked again soon, then less and less often, up to a minute.
+    let mut waits = vec![];
+    for _ in 0..8 {
+        state.rows_missed();
+        let due = state.rows_due.expect("asked again");
+        waits.push(
+            due.saturating_duration_since(std::time::Instant::now())
+                .as_secs_f32()
+                .round(),
+        );
+    }
+    assert_eq!(waits, [2., 4., 8., 16., 32., 60., 60., 60.]);
+    state.rows_now();
+    assert!(
+        state
+            .rows_due
+            .is_some_and(|due| due <= std::time::Instant::now())
+    );
+    assert_eq!(state.rows_misses, 0);
+
+    // The second row comes first; focus follows it when the first one fills.
+    state.row_items(1, cards(1..=3));
+    state.focus = Target::StackCard(0, 2);
+    state.row_items(0, cards(4..=5));
+    assert_eq!(state.focus, Target::StackCard(1, 2));
+    // A shorter row: the last place is its View Library card.
+    state.row_items(1, cards(1..=1));
+    assert_eq!(state.focus, Target::StackCard(1, 1));
+    // So does the place an open title card goes back to.
+    state.focus = Target::StackCard(1, 0);
+    state.activate();
+    assert!(state.movie.is_some());
+    state.row_items(0, vec![]);
+    state.back();
+    assert_eq!(state.focus, Target::StackCard(0, 0));
+    // An emptied row is no longer shown.
+    state.row_items(1, vec![]);
+    assert_eq!(state.focus, Target::Nav(0));
+}
+
+#[test]
 fn stack_card_opens_title_card_and_back_returns_to_the_card() {
     use crate::media::{Detail, PlayRequest};
     use crate::stacks::{StackConfig, StackItem};
