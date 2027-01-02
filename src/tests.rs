@@ -3527,6 +3527,74 @@ fn leaving_a_scrolled_stack_row_glides_home_with_one_small_swing() {
 }
 
 #[test]
+fn rows_are_asked_for_again_and_keep_the_focus() {
+    use crate::stacks::{RowSource, StackConfig, StackItem};
+    let cards = |ids: std::ops::RangeInclusive<i64>| -> Vec<StackItem> {
+        ids.map(|id| StackItem {
+            title: format!("Film {id}"),
+            poster: None,
+            id,
+        })
+        .collect()
+    };
+    let row = || StackConfig {
+        source: "jellyfin".into(),
+        ..Default::default()
+    };
+    let mut state = ready();
+    state.preferences.stacks = vec![row(), row()];
+    // No answer: asked again soon, then less often, then only at the regular
+    // time. The other servers keep their own time.
+    let now = std::time::Instant::now();
+    let regular = now + std::time::Duration::from_secs(1800);
+    let wait = |state: &State, source: RowSource| {
+        let due = state.rows[source as usize].due.expect("asked again");
+        due.saturating_duration_since(now).as_secs_f32().round()
+    };
+    let miss = |state: &mut State| {
+        // What a request does before its answer comes.
+        state.rows[RowSource::Plex as usize].due = Some(regular);
+        state.rows_answered(RowSource::Plex, false);
+        wait(state, RowSource::Plex)
+    };
+    for timer in &mut state.rows {
+        timer.due = Some(regular);
+    }
+    let waits: Vec<f32> = (0..12).map(|_| miss(&mut state)).collect();
+    assert_eq!(
+        waits,
+        [2., 4., 8., 16., 32., 60., 60., 60., 60., 60., 1800., 1800.]
+    );
+    assert!((wait(&state, RowSource::Jellyfin) - 1800.).abs() < f32::EPSILON);
+    // One answer, and the next miss is asked again soon.
+    state.rows_answered(RowSource::Plex, true);
+    assert!((miss(&mut state) - 2.).abs() < f32::EPSILON);
+    // Luma was left: an answer that comes late does not delay the return.
+    state.rows_now();
+    state.rows_answered(RowSource::Plex, false);
+    assert!(wait(&state, RowSource::Plex).abs() < f32::EPSILON);
+
+    // The second row comes first; focus follows it when the first one fills.
+    state.row_items(1, cards(1..=3));
+    state.focus = Target::StackCard(0, 2);
+    state.row_items(0, cards(4..=5));
+    assert_eq!(state.focus, Target::StackCard(1, 2));
+    // A shorter row: the last place is its View Library card.
+    state.row_items(1, cards(1..=1));
+    assert_eq!(state.focus, Target::StackCard(1, 1));
+    // So does the place an open title card goes back to.
+    state.focus = Target::StackCard(1, 0);
+    state.activate();
+    assert!(state.movie.is_some());
+    state.row_items(0, vec![]);
+    state.back();
+    assert_eq!(state.focus, Target::StackCard(0, 0));
+    // An emptied row is no longer shown.
+    state.row_items(1, vec![]);
+    assert_eq!(state.focus, Target::Nav(0));
+}
+
+#[test]
 fn stack_card_opens_title_card_and_back_returns_to_the_card() {
     use crate::media::{Detail, PlayRequest};
     use crate::stacks::{StackConfig, StackItem};
