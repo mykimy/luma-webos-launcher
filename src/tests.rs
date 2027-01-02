@@ -3699,6 +3699,25 @@ fn root_status_reads_the_homebrew_exec_reply() {
     let status = parse_root_status("root\n").unwrap();
     assert!(!status.wake);
     assert_eq!(status.home_auto_launch, None);
+    assert!(!status.home_app);
+    // The setting is an object, or a string that holds one.
+    for (reply, home) in [
+        (
+            r#"{"settings": {"defaultApps": {"home": "com.denisefremov.luma"}}}"#,
+            true,
+        ),
+        (
+            r#"{"settings": {"defaultApps": "{\"home\": \"com.denisefremov.luma\"}"}}"#,
+            true,
+        ),
+        (
+            r#"{"settings": {"defaultApps": {"home": "com.webos.app.home"}}}"#,
+            false,
+        ),
+    ] {
+        let status = parse_root_status(&format!("root\n{reply}\n")).unwrap();
+        assert_eq!(status.home_app, home, "{reply}");
+    }
 }
 
 #[test]

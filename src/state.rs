@@ -27,7 +27,7 @@ pub use movie::MovieCard;
 /// Cross-fade from a clip's first-frame still to the live hardware plane.
 /// The still matches the first frame, so the fade only hides the plane's
 /// first-frame latency and stays short enough not to ghost over motion.
-pub const VIDEO_HANDOFF: Duration = Duration::from_millis(350);
+pub const VIDEO_HANDOFF: Duration = Duration::from_millis(150);
 pub const WEATHER_SECTION: usize = 2;
 pub const INPUTS_SECTION: usize = 3;
 pub const SMARTHOME_SECTION: usize = 4;

@@ -232,6 +232,13 @@ const WEBOS_BACK_KEYCODE: i32 = (1 << 30) | 482;
 // TV network-input/sendSpecialKey("BACK") emits this verified native keycode,
 // with scancode=None. Proven on LG C1 on 2026-10-24 in settings-v240-key-diagnostic.log.
 const WEBOS_NATIVE_BACK_KEYCODE: i32 = 2_097_155;
+/// The remote's Home key: SDL_SCANCODE_TO_KEYCODE(SDL_SCANCODE_WEBOS_HOME).
+const WEBOS_HOME_KEYCODE: i32 = (1 << 30) | 384;
+/// Asks webOS to hand Luma the Home key while it is in front. Only for Luma as
+/// the TV's home app: elsewhere the key must keep leaving Luma.
+fn take_home_key() {
+    sdl2::hint::set("SDL_WEBOS_ACCESS_POLICY_KEYS_HOME", "true");
+}
 fn is_back_keycode(code: i32, webos: bool) -> bool {
     code == 461 || (webos && matches!(code, WEBOS_BACK_KEYCODE | WEBOS_NATIVE_BACK_KEYCODE))
 }
@@ -1834,6 +1841,9 @@ fn run() -> Result<(), String> {
         }
         eprintln!("Luma webOS surface: {surface_id}");
         sdl2::hint::set("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true");
+        if options.webos_home {
+            take_home_key();
+        }
     }
     // Resolve the local offset before artwork, HTTP or platform workers start.
     let local_offset = OffsetDateTime::now_local()
@@ -2790,7 +2800,12 @@ fn run() -> Result<(), String> {
                 }
                 Response::Root(result) => {
                     match result {
-                        Ok(status) => state.root = status,
+                        Ok(status) => {
+                            if webos && status.is_some_and(|status| status.home_app) {
+                                take_home_key();
+                            }
+                            state.root = status;
+                        }
                         Err(error) => {
                             eprintln!("Luma root features: {error}");
                             state.notify("Root features could not be changed");
@@ -2979,6 +2994,10 @@ fn run() -> Result<(), String> {
                         keycode: Some(Keycode::Left | Keycode::Right),
                         ..
                     } => false,
+                    // Home goes to the Home page, not only out of this mode.
+                    Event::KeyDown {
+                        keycode: Some(key), ..
+                    } if webos && i32::from(*key) == WEBOS_HOME_KEYCODE => false,
                     Event::KeyDown { .. }
                     | Event::MouseButtonDown { .. }
                     | Event::MouseWheel { .. }
@@ -3095,6 +3114,10 @@ fn run() -> Result<(), String> {
                 Event::User { .. } => match event.as_user_event_type::<relaunch::Request>() {
                     Some(relaunch::Request::Open { home_key }) => {
                         window.raise();
+                        if home_key {
+                            // webOS just proved that the Home key opens Luma.
+                            take_home_key();
+                        }
                         // Home pressed in Luma goes to the Home page. Coming back
                         // from another app keeps the page Luma was left on.
                         if home_key && visible && shown_since.elapsed() >= RELAUNCH_IS_RETURN {
@@ -3244,6 +3267,12 @@ fn run() -> Result<(), String> {
                             state.options();
                         }
                         Keycode::F5 if !repeat => pending.push(Effect::Reload),
+                        key if webos && i32::from(key) == WEBOS_HOME_KEYCODE => {
+                            if !repeat && shown_since.elapsed() >= RELAUNCH_IS_RETURN {
+                                press = None;
+                                pending = state.go_home();
+                            }
+                        }
                         key if !repeat && is_back_keycode(i32::from(key), webos) => {
                             press = None;
                             pending = state.back();
