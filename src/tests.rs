@@ -1958,9 +1958,9 @@ fn video_handoff_crossfades_selected_still_with_constant_scrim() {
         |millis| std::time::Instant::now().checked_sub(std::time::Duration::from_millis(millis));
     state.video_transition_started = ago(200);
     assert!((still_alpha(&state) - crate::state::VIDEO_HOLD_ALPHA).abs() < f32::EPSILON);
-    state.video_transition_started = ago(375);
+    state.video_transition_started = ago(550);
     assert!((0.1..0.6).contains(&still_alpha(&state)));
-    state.video_transition_started = ago(450);
+    state.video_transition_started = ago(800);
     assert!(still_alpha(&state).abs() < f32::EPSILON);
 
     state.video_transition_started = None;

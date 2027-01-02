@@ -29,7 +29,9 @@ pub use movie::MovieCard;
 /// the plane only 80 to 190 ms after Luma's picture starts to let it through,
 /// however long the video has been playing: a fade alone showed a black flash.
 pub const VIDEO_HOLD: Duration = Duration::from_millis(300);
-pub const VIDEO_HANDOFF: Duration = Duration::from_millis(450);
+/// Hold and fade together. The TV shows the clip about 10% brighter than its
+/// still: over half a second that is a glide, over 150 ms it was a jolt.
+pub const VIDEO_HANDOFF: Duration = Duration::from_millis(800);
 /// The still's opacity while it holds: 1% is not seen.
 pub const VIDEO_HOLD_ALPHA: f32 = 0.99;
 pub const WEATHER_SECTION: usize = 2;
