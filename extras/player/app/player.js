@@ -1131,7 +1131,12 @@ function start() {
   reveal();
   render();
 }
-document.addEventListener('webOSRelaunch', start);
+document.addEventListener('webOSRelaunch', () => {
+  // With handlesRelaunch, webOS leaves a player hidden by the Home key in the
+  // background: the app has to ask to come back to the front itself.
+  if (window.PalmSystem && PalmSystem.activate) PalmSystem.activate();
+  start();
+});
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     mark();
