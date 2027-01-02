@@ -18,6 +18,7 @@ typedef struct {
     int64_t frames;
     unsigned long fed;
     int playing;
+    int shown;
     int errored;
     unsigned long unknown_events;
     unsigned long raw_negative;
@@ -186,15 +187,20 @@ int64_t luma_hw_frames_rendered(void *opaque) {
     if(!p)return 0;
     int64_t confirmed=__atomic_load_n(&p->frames,__ATOMIC_SEQ_CST);
     if(confirmed>0)return confirmed;
+    if(__atomic_load_n(&p->errored,__ATOMIC_ACQUIRE))return 0;
     // NDL DirectMedia v2 reports PLAYING but may omit FRAMEREADY entirely
-    // (verified on webOS 6 and 11). Once five frames are fed and the hardware
-    // render queue has taken at least one, let the video plane show through.
+    // (verified on webOS 6 and 11), so this is a guess: 12 frames fed and a
+    // short render queue. On webOS 11, 5 frames showed a black flash. Once
+    // shown, it stays shown: the queue can grow again just after the start,
+    // and the still would come back for a moment.
     int queued=-1;
-    if(!__atomic_load_n(&p->errored,__ATOMIC_ACQUIRE)
+    if(!__atomic_load_n(&p->shown,__ATOMIC_ACQUIRE)
         && __atomic_load_n(&p->playing,__ATOMIC_ACQUIRE)
-        && __atomic_load_n(&p->fed,__ATOMIC_ACQUIRE)>=5
+        && __atomic_load_n(&p->fed,__ATOMIC_ACQUIRE)>=12
         && NDL_DirectVideoGetRenderBufferLength(&queued)==0 && queued<=4)
-        return (int64_t)p->fed;
+        __atomic_store_n(&p->shown,1,__ATOMIC_RELEASE);
+    if(__atomic_load_n(&p->shown,__ATOMIC_ACQUIRE))
+        return (int64_t)__atomic_load_n(&p->fed,__ATOMIC_ACQUIRE);
     return 0;
 }
 int luma_hw_ended(void *opaque) {
