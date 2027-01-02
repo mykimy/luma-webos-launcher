@@ -1949,6 +1949,20 @@ fn video_handoff_crossfades_selected_still_with_constant_scrim() {
             if (color[3] - 0.23).abs() < 0.001
     ));
 
+    // The still holds, just short of opaque, before it starts to fade.
+    let still_alpha = |state: &State| match scene(state).draw.first() {
+        Some(crate::renderer::Draw::TintedImage(_, _, _, _, tint)) => tint[3],
+        _ => 0.,
+    };
+    let ago =
+        |millis| std::time::Instant::now().checked_sub(std::time::Duration::from_millis(millis));
+    state.video_transition_started = ago(200);
+    assert!((still_alpha(&state) - crate::state::VIDEO_HOLD_ALPHA).abs() < f32::EPSILON);
+    state.video_transition_started = ago(375);
+    assert!((0.1..0.6).contains(&still_alpha(&state)));
+    state.video_transition_started = ago(450);
+    assert!(still_alpha(&state).abs() < f32::EPSILON);
+
     state.video_transition_started = None;
     let playing = scene(&state);
     assert!(matches!(

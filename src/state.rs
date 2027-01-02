@@ -24,10 +24,14 @@ pub use game::GameCard;
 pub mod movie;
 pub use movie::MovieCard;
 
-/// Cross-fade from a clip's first-frame still to the live hardware plane.
-/// The still matches the first frame, so the fade only hides the plane's
-/// first-frame latency and stays short enough not to ghost over motion.
-pub const VIDEO_HANDOFF: Duration = Duration::from_millis(150);
+/// Hand-over from a clip's first-frame still to the live hardware plane: the
+/// still holds, a hair short of opaque, then fades. Films of a webOS 11 TV show
+/// the plane only 80 to 190 ms after Luma's picture starts to let it through,
+/// however long the video has been playing: a fade alone showed a black flash.
+pub const VIDEO_HOLD: Duration = Duration::from_millis(300);
+pub const VIDEO_HANDOFF: Duration = Duration::from_millis(450);
+/// The still's opacity while it holds: 1% is not seen.
+pub const VIDEO_HOLD_ALPHA: f32 = 0.99;
 pub const WEATHER_SECTION: usize = 2;
 pub const INPUTS_SECTION: usize = 3;
 pub const SMARTHOME_SECTION: usize = 4;
@@ -1336,7 +1340,12 @@ impl State {
         }
         if let Some(start) = self.video_transition_started {
             self.dirty = true;
-            if self.preferences.reduced_motion || start.elapsed() >= VIDEO_HANDOFF {
+            let end = if self.preferences.reduced_motion {
+                VIDEO_HOLD
+            } else {
+                VIDEO_HANDOFF
+            };
+            if start.elapsed() >= end {
                 self.video_transition_started = None;
             }
         }

@@ -196,17 +196,16 @@ int64_t luma_hw_frames_rendered(void *opaque) {
     if(confirmed>0)return confirmed;
     if(__atomic_load_n(&p->errored,__ATOMIC_ACQUIRE))return 0;
     // NDL DirectMedia v2 reports PLAYING but may omit FRAMEREADY entirely
-    // (verified on webOS 6 and 11). Filmed on webOS 11, the picture reached the
-    // screen 300 ms after the first accepted frame for one clip and 500 ms for
-    // a 4K one: wait 600 ms, as the still hides the wait and a hole does not. A
-    // frame count is no measure of it, as the first ones are fed in a burst.
-    // Once shown, it stays shown: the queue can grow again just after the
-    // start, and the still would come back.
+    // (verified on webOS 6 and 11): give the decoder 300 ms from the first
+    // accepted frame. A frame count is no measure of time, as the first ones
+    // are fed in a burst. Once shown, it stays shown: the queue can grow again
+    // just after the start, and the still would come back. Luma then holds the
+    // still a little longer before it fades (VIDEO_HOLD in state.rs).
     int64_t first=__atomic_load_n(&p->first_fed_ms,__ATOMIC_ACQUIRE);
     int queued=-1;
     if(!__atomic_load_n(&p->shown,__ATOMIC_ACQUIRE)
         && __atomic_load_n(&p->playing,__ATOMIC_ACQUIRE)
-        && first>0 && now_ms()-first>=600
+        && first>0 && now_ms()-first>=300
         && NDL_DirectVideoGetRenderBufferLength(&queued)==0 && queued<=4)
         __atomic_store_n(&p->shown,1,__ATOMIC_RELEASE);
     if(__atomic_load_n(&p->shown,__ATOMIC_ACQUIRE))
