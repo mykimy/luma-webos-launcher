@@ -613,32 +613,34 @@ pub fn video_still_path(assets: &Assets, index: usize) -> String {
     ))
 }
 
+/// Light per pixel value on the TV's screen, as a power.
+const SCREEN_GAMMA: f32 = 2.2;
+/// How the TV dims the video plane under Luma's picture: what shows through is
+/// this power of the transparency. Fitted to two films of a webOS 11 TV.
+const PLANE_GAMMA: f32 = 1.45;
 /// Brightness and opacity of the still that hides `shown` of the video plane,
 /// both under a black `scrim`. The TV adds the plane to Luma's picture as light,
 /// while Luma's own blending works on pixel values: an ordinary fade loses a
 /// quarter of the light halfway, and a scrim darkens the still more than the video.
 fn still_over_video(shown: f32, scrim: f32) -> (f32, f32) {
     let through = 1. - scrim;
-    let opacity = 1. - through * (1. - shown);
-    (
-        (through * shown).powf(1. / 2.2) / opacity.max(0.001),
-        opacity,
-    )
+    let opacity = 1. - through * (1. - shown).powf(1. / PLANE_GAMMA);
+    let light = through.powf(PLANE_GAMMA) * shown;
+    (light.powf(1. / SCREEN_GAMMA) / opacity.max(0.001), opacity)
 }
 #[cfg(test)]
 #[test]
 fn the_still_gives_way_to_the_video_without_a_dip() {
-    for scrim in [0., 0.1, 0.23] {
+    for scrim in [0_f32, 0.1, 0.23] {
+        let video = (1. - scrim).powf(PLANE_GAMMA);
         for step in 0..=20 {
             let (tint, opacity) = still_over_video(step as f32 / 20., scrim);
             // The same grey in the still and in the video, as the TV adds them.
-            let grey = 0.6_f32;
-            let light = (grey * tint * opacity).powf(2.2) + grey.powf(2.2) * (1. - opacity);
-            let video = grey.powf(2.2) * (1. - scrim);
+            let light = (tint * opacity).powf(SCREEN_GAMMA) + (1. - opacity).powf(PLANE_GAMMA);
             assert!((light / video - 1.).abs() < 0.01, "{scrim} {step}");
             // Under the usual scrim, only near-white is cut off. Without one
             // (ambient mode), bright parts still dip a little.
-            assert!(scrim < 0.2 || tint < 1.2);
+            assert!(scrim < 0.2 || tint < 1.25, "{step} {tint}");
         }
     }
 }
