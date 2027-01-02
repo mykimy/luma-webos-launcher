@@ -24,6 +24,10 @@ pub struct Video {
     #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
     #[serde(default)]
     pub looped: bool,
+    /// Carries a sound track, which only NDL leaves out.
+    #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+    #[serde(default)]
+    pub sound: bool,
     /// Its first frame, for a clip whose licence keeps it out of the package.
     #[serde(default)]
     pub still_url: Option<String>,
@@ -77,8 +81,23 @@ pub fn fetch_still(index: usize) {
     }
 }
 fn download(url: &str) -> Result<Vec<u8>, String> {
+    fetch(url, 4 * 1024 * 1024, 20)
+}
+/// A whole looped clip; these are short.
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+pub fn download_clip(url: &str) -> Result<Vec<u8>, String> {
+    fetch(url, 32 * 1024 * 1024, 90)
+}
+/// Where the rewritten file of a looped clip is kept, beside the stills.
+#[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+pub fn loop_file(index: usize) -> Option<PathBuf> {
+    let video = all().get(index).filter(|video| video.looped)?;
+    let folder = STILL_FOLDER.get()?.with_file_name("video-loops");
+    Some(folder.join(format!("{}.mp4", video.id)))
+}
+fn fetch(url: &str, limit: u64, seconds: u64) -> Result<Vec<u8>, String> {
     ureq::Agent::config_builder()
-        .timeout_global(Some(std::time::Duration::from_secs(20)))
+        .timeout_global(Some(std::time::Duration::from_secs(seconds)))
         .build()
         .new_agent()
         .get(url)
@@ -86,7 +105,7 @@ fn download(url: &str) -> Result<Vec<u8>, String> {
         .map_err(|error| error.to_string())?
         .body_mut()
         .with_config()
-        .limit(4 * 1024 * 1024)
+        .limit(limit)
         .read_to_vec()
         .map_err(|error| error.to_string())
 }
@@ -100,12 +119,15 @@ fn store_still(bytes: &[u8], path: &Path) -> Result<(), String> {
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 92)
         .encode_image(&image)
         .map_err(|error| error.to_string())?;
+    store(&jpeg, path)
+}
+pub fn store(bytes: &[u8], path: &Path) -> Result<(), String> {
     if let Some(folder) = path.parent() {
         std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     }
     // Under its name only once complete.
     let partial = path.with_extension("part");
-    std::fs::write(&partial, jpeg)
+    std::fs::write(&partial, bytes)
         .and_then(|()| std::fs::rename(&partial, path))
         .map_err(|error| error.to_string())
 }
@@ -367,7 +389,7 @@ mod tests {
     #[test]
     fn prefetch_duration_metadata_matches_catalog() {
         assert!(duration_seconds(0).is_some_and(|v| v > 60.0));
-        assert_eq!(duration_seconds(139), None); // Amazon is untouched
+        assert!(duration_seconds(139).is_some_and(|v| v > 45.0));
         assert!(duration_seconds(251).is_some_and(|v| v > 45.0));
         assert!(duration_seconds(271).is_some_and(|v| v > 45.0));
         assert_eq!(duration_seconds(290), None);
@@ -413,7 +435,7 @@ mod tests {
             290
         );
         assert!(duration_seconds(0).is_some_and(|v| v > 60.0));
-        assert_eq!(duration_seconds(139), None); // Amazon is untouched
+        assert!(duration_seconds(139).is_some_and(|v| v > 45.0));
         assert!(duration_seconds(251).is_some_and(|v| v > 45.0));
         assert!(duration_seconds(271).is_some_and(|v| v > 45.0));
         assert_eq!(duration_seconds(290), None);
@@ -463,6 +485,13 @@ mod tests {
             let next = next_index(289, &alone, shuffle, 7);
             assert!(!loop_turn_over(289, 9_999., next));
         }
+    }
+    #[test]
+    fn every_clip_has_a_length_and_one_has_sound() {
+        // The media player reports no end: the length is what ends a clip.
+        assert!((0..all().len()).all(|i| duration_seconds(i).is_some_and(|s| s > 1.)));
+        let with_sound: Vec<_> = (0..all().len()).filter(|i| all()[*i].sound).collect();
+        assert_eq!(with_sound, [275]);
     }
     #[test]
     fn every_looped_clip_has_a_turn() {

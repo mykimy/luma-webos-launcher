@@ -13,6 +13,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <sys/stat.h>
 #include <unistd.h>
 
 using Clock=std::chrono::steady_clock;
@@ -68,7 +69,12 @@ struct Cinema {
  }
  // Diagnostic trail next to Luma's other logs. Never receives URLs.
  static void note(const char *line){
-  if(FILE *f=fopen("/media/developer/com.denisefremov.luma/luma-cinema.log","a")){fprintf(f,"native %s\n",line);fclose(f);}
+  const char *path="/media/developer/com.denisefremov.luma/luma-cinema.log";
+  struct stat st;
+  // Every wallpaper clip adds lines; start over past 256 KB, keeping one copy.
+  if(stat(path,&st)==0 && st.st_size>256*1024)
+   rename(path,"/media/developer/com.denisefremov.luma/luma-cinema.prev.log");
+  if(FILE *f=fopen(path,"a")){fprintf(f,"native %s\n",line);fclose(f);}
  }
  // How the video surface is placed; a file switch lets us compare on the TV
  // without a rebuild: both (default), crop, set (2.2.81 behaviour), none.

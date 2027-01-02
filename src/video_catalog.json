@@ -1929,7 +1929,8 @@
     "source": "Community (RobinFrcd)",
     "url": "https://github.com/RobinFrcd/AerialShots/releases/download/reunion-2022/robinfrcd_reunion_Lagon_1080p_h264.m4v",
     "category": "RobinFrcd",
-    "id": "robinfrcd_reunion_Lagon_1080p_h264.m4v"
+    "id": "robinfrcd_reunion_Lagon_1080p_h264.m4v",
+    "sound": true
   },
   {
     "name": "France",

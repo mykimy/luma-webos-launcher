@@ -8,9 +8,13 @@ mod hw_wallpaper;
 mod i18n;
 mod jellyfin;
 mod library;
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+mod loop_mp4;
 #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
 mod luna;
 mod media;
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+mod media_wallpaper;
 mod model;
 mod moonlight;
 mod motion;
@@ -2697,9 +2701,11 @@ fn run() -> Result<(), String> {
             }
             #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
             {
-                // tick(None) above closes the NDL session synchronously; only then
+                // tick(None) above asked for the plane back; only once it is free
                 // may uMediaServer claim the main scaler for the movie.
-                player_backend::set_video_plane_free(state.playback.is_some() && !player.active());
+                player_backend::set_video_plane_free(
+                    state.playback.is_some() && player.plane_free(),
+                );
                 // A clip swap first paints the next still over the plane, then
                 // closes the old session, so the hand-off never shows black.
                 let active = player.showing();
