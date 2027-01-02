@@ -3686,6 +3686,19 @@ fn title_card_waits_for_details_then_comes_in_without_the_stand_in_title() {
 }
 
 #[test]
+fn home_key_is_known_by_both_of_its_codes_and_only_on_the_tv() {
+    use crate::is_home_keycode;
+    use sdl2::keyboard::Keycode;
+    for code in [0x53, (1 << 30) | 384] {
+        assert!(is_home_keycode(code, true));
+        assert!(!is_home_keycode(code, false));
+    }
+    for key in [Keycode::S, Keycode::Home, Keycode::AcBack] {
+        assert!(!is_home_keycode(i32::from(key), true));
+    }
+}
+
+#[test]
 fn root_status_reads_the_homebrew_exec_reply() {
     use crate::platform::parse_root_status;
     assert_eq!(parse_root_status("noroot\n"), None);

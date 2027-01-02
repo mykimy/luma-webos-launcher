@@ -412,7 +412,7 @@ fn wallpaper_preview(
         357.75,
     );
     out.image(
-        assets.path(format!("video-stills/{id}.jpg")),
+        crate::view::video_still_path(assets, id),
         image,
         MEDIA_RADIUS,
         false,

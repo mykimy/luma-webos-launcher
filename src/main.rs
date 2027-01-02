@@ -232,8 +232,14 @@ const WEBOS_BACK_KEYCODE: i32 = (1 << 30) | 482;
 // TV network-input/sendSpecialKey("BACK") emits this verified native keycode,
 // with scancode=None. Proven on LG C1 on 2026-10-24 in settings-v240-key-diagnostic.log.
 const WEBOS_NATIVE_BACK_KEYCODE: i32 = 2_097_155;
-/// The remote's Home key: SDL_SCANCODE_TO_KEYCODE(SDL_SCANCODE_WEBOS_HOME).
+/// The remote's Home key: SDL_SCANCODE_TO_KEYCODE(SDL_SCANCODE_WEBOS_HOME), or
+/// what SDL makes of the TV's own key symbol, 0x0100_0053 less its top byte, as
+/// for WEBOS_NATIVE_BACK_KEYCODE (0x0120_0003). A keyboard's S key is 0x73.
 const WEBOS_HOME_KEYCODE: i32 = (1 << 30) | 384;
+const WEBOS_NATIVE_HOME_KEYCODE: i32 = 0x53;
+fn is_home_keycode(code: i32, webos: bool) -> bool {
+    webos && matches!(code, WEBOS_HOME_KEYCODE | WEBOS_NATIVE_HOME_KEYCODE)
+}
 /// Asks webOS to hand Luma the Home key while it is in front. Only for Luma as
 /// the TV's home app: elsewhere the key must keep leaving Luma.
 fn take_home_key() {
@@ -1870,6 +1876,9 @@ fn run() -> Result<(), String> {
     } else {
         default_preferences.clone()
     };
+    if webos && let Some(folder) = preferences_path.parent() {
+        video_catalog::keep_stills_in(folder.join("video-stills"));
+    }
     // Start the preview with the user's current choices, but keep test favorites
     // and hidden placeholders out of their normal preferences file.
     let initial_preferences = if options.test_extra_apps > 0
@@ -2999,7 +3008,7 @@ fn run() -> Result<(), String> {
                     // Home goes to the Home page, not only out of this mode.
                     Event::KeyDown {
                         keycode: Some(key), ..
-                    } if webos && i32::from(*key) == WEBOS_HOME_KEYCODE => false,
+                    } if is_home_keycode(i32::from(*key), webos) => false,
                     Event::KeyDown { .. }
                     | Event::MouseButtonDown { .. }
                     | Event::MouseWheel { .. }
@@ -3271,7 +3280,7 @@ fn run() -> Result<(), String> {
                             state.options();
                         }
                         Keycode::F5 if !repeat => pending.push(Effect::Reload),
-                        key if webos && i32::from(key) == WEBOS_HOME_KEYCODE => {
+                        key if is_home_keycode(i32::from(key), webos) => {
                             if !repeat && shown_since.elapsed() >= RELAUNCH_IS_RETURN {
                                 press = None;
                                 pending = state.go_home();
@@ -3877,6 +3886,7 @@ fn run() -> Result<(), String> {
             if still_preload_key != Some(key) {
                 still_preload_key = Some(key);
                 let current = prefs.video_index;
+                video_catalog::fetch_still(current);
                 let excluded = &prefs.video_excluded;
                 let (shuffle, seed) = (prefs.video_shuffle, prefs.video_shuffle_seed);
                 let mut indices = vec![current];

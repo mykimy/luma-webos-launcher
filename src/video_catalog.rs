@@ -3,7 +3,11 @@ use serde::Deserialize;
 use std::{
     collections::BTreeSet,
     hash::{DefaultHasher, Hash, Hasher},
-    sync::OnceLock,
+    path::{Path, PathBuf},
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 #[derive(Debug, Deserialize)]
@@ -20,6 +24,79 @@ pub struct Video {
     #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
     #[serde(default)]
     pub looped: bool,
+    /// Its first frame, for a clip whose licence keeps it out of the package.
+    #[serde(default)]
+    pub still_url: Option<String>,
+}
+static STILL_FOLDER: OnceLock<PathBuf> = OnceLock::new();
+/// Where downloaded stills are kept. Without it, none is used or fetched.
+pub fn keep_stills_in(folder: PathBuf) {
+    let _ = STILL_FOLDER.set(folder);
+}
+fn still_file(index: usize) -> Option<(&'static str, PathBuf)> {
+    let video = all().get(index)?;
+    let url = video.still_url.as_deref()?;
+    Some((url, STILL_FOLDER.get()?.join(format!("{}.jpg", video.id))))
+}
+/// The downloaded still of a clip, once it is there.
+pub fn downloaded_still(index: usize) -> Option<String> {
+    let (_, path) = still_file(index)?;
+    path.is_file().then(|| path.to_string_lossy().into_owned())
+}
+/// Downloads the still of a clip that has one, once. A failed download is
+/// tried again on the next call.
+pub fn fetch_still(index: usize) {
+    static RUNNING: AtomicBool = AtomicBool::new(false);
+    let Some((url, path)) = still_file(index) else {
+        return;
+    };
+    if path.is_file() || RUNNING.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    let started = std::thread::Builder::new()
+        .name("luma-still-fetch".into())
+        .spawn(move || {
+            if let Err(error) = download(url).and_then(|bytes| store_still(&bytes, &path)) {
+                eprintln!("Wallpaper still: {error}");
+            }
+            RUNNING.store(false, Ordering::Release);
+        });
+    if started.is_err() {
+        RUNNING.store(false, Ordering::Release);
+    }
+}
+fn download(url: &str) -> Result<Vec<u8>, String> {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(20)))
+        .build()
+        .new_agent()
+        .get(url)
+        .call()
+        .map_err(|error| error.to_string())?
+        .body_mut()
+        .with_config()
+        .limit(4 * 1024 * 1024)
+        .read_to_vec()
+        .map_err(|error| error.to_string())
+}
+/// Saved at 1080p like the packaged stills: a 4K JPEG is slow to decode.
+fn store_still(bytes: &[u8], path: &Path) -> Result<(), String> {
+    let image = image::load_from_memory(bytes)
+        .map_err(|error| error.to_string())?
+        .resize_exact(1920, 1080, image::imageops::FilterType::Triangle)
+        .into_rgb8();
+    let mut jpeg = vec![];
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 92)
+        .encode_image(&image)
+        .map_err(|error| error.to_string())?;
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
+    }
+    // Under its name only once complete.
+    let partial = path.with_extension("part");
+    std::fs::write(&partial, jpeg)
+        .and_then(|()| std::fs::rename(&partial, path))
+        .map_err(|error| error.to_string())
 }
 /// Catalog size before preferences recorded `known_clips`.
 pub const CLIPS_BEFORE_TRACKING: usize = 289;
@@ -346,6 +423,22 @@ mod tests {
             last.insert(all()[i].id.clone());
         }
         assert!(!toggle(&mut last, 0));
+    }
+    #[test]
+    fn downloaded_still_is_saved_at_1080p_and_never_half_written() {
+        assert!(all()[289].still_url.is_some());
+        let folder = std::env::temp_dir().join(format!("luma-still-{}", std::process::id()));
+        let path = folder.join("clip.mp4.jpg");
+        let mut source = std::io::Cursor::new(vec![]);
+        image::RgbImage::from_pixel(384, 216, image::Rgb([90, 40, 160]))
+            .write_to(&mut source, image::ImageFormat::Png)
+            .unwrap();
+        assert!(store_still(b"<html>not found</html>", &path).is_err());
+        assert!(!path.exists());
+        store_still(source.get_ref(), &path).unwrap();
+        assert_eq!(image::image_dimensions(&path).unwrap(), (1920, 1080));
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
     #[test]
     fn looped_clip_yields_after_its_turn_unless_it_is_alone() {

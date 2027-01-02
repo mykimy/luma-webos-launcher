@@ -607,6 +607,9 @@ pub fn navigation_for(assets: &Assets, language: Language, show_smart: bool) -> 
 
 /// Full-resolution first frame of a wallpaper clip, shown while it loads.
 pub fn video_still_path(assets: &Assets, index: usize) -> String {
+    if let Some(still) = crate::video_catalog::downloaded_still(index) {
+        return still;
+    }
     assets.path(format!(
         "video-stills/{}.jpg",
         index.min(crate::video_catalog::all().len() - 1)
