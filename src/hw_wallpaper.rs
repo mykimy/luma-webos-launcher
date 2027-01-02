@@ -426,6 +426,11 @@ impl Player {
         if !url.starts_with("https://") || url.len() > 2048 || url.contains(['\n', '\r', '\0']) {
             return Err("Invalid streaming URL".into());
         }
+        // The download starts first, so it runs while the decoder opens.
+        let mut child = match cached {
+            Some(child) => child,
+            None => Self::spawn_demux(index)?,
+        };
         let app = CString::new("com.denisefremov.luma").unwrap();
         let codec = if entry.source == "Amazon" {
             "H265"
@@ -440,10 +445,8 @@ impl Player {
         };
         let handle = unsafe { (self.open)(app.as_ptr(), 1920, 1080, codec_c.as_ptr()) };
         if handle.is_null() {
-            if let Some(mut child) = cached {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
+            let _ = child.kill();
+            let _ = child.wait();
             return Err("Hardware SMP exported-window Load failed".into());
         }
         if codec == "H264" {
@@ -458,10 +461,6 @@ impl Player {
         }
         self.handle = handle;
         log_transition_event(index, "load_ok");
-        let mut child = match cached {
-            Some(child) => child,
-            None => Self::spawn_demux(index)?,
-        };
         let mut stdout = child.stdout.take().ok_or("No video stream pipe")?;
         self.stopping = Arc::new(AtomicBool::new(false));
         self.finished = Arc::new(AtomicBool::new(false));

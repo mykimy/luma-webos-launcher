@@ -24,10 +24,16 @@ pub use game::GameCard;
 pub mod movie;
 pub use movie::MovieCard;
 
-/// Cross-fade from a clip's first-frame still to the live hardware plane.
-/// The still matches the first frame, so the fade only hides the plane's
-/// first-frame latency and stays short enough not to ghost over motion.
-pub const VIDEO_HANDOFF: Duration = Duration::from_millis(350);
+/// Hand-over from a clip's first-frame still to the live hardware plane: the
+/// still holds, a hair short of opaque, then fades. Films of a webOS 11 TV show
+/// the plane only 80 to 190 ms after Luma's picture starts to let it through,
+/// however long the video has been playing: a fade alone showed a black flash.
+pub const VIDEO_HOLD: Duration = Duration::from_millis(300);
+/// Hold and fade together. The TV shows the clip about 10% brighter than its
+/// still: over half a second that is a glide, over 150 ms it was a jolt.
+pub const VIDEO_HANDOFF: Duration = Duration::from_millis(800);
+/// The still's opacity while it holds: 1% is not seen.
+pub const VIDEO_HOLD_ALPHA: f32 = 0.99;
 pub const WEATHER_SECTION: usize = 2;
 pub const INPUTS_SECTION: usize = 3;
 pub const SMARTHOME_SECTION: usize = 4;
@@ -1339,7 +1345,12 @@ impl State {
         }
         if let Some(start) = self.video_transition_started {
             self.dirty = true;
-            if self.preferences.reduced_motion || start.elapsed() >= VIDEO_HANDOFF {
+            let end = if self.preferences.reduced_motion {
+                VIDEO_HOLD
+            } else {
+                VIDEO_HANDOFF
+            };
+            if start.elapsed() >= end {
                 self.video_transition_started = None;
             }
         }
@@ -4953,6 +4964,31 @@ impl State {
         vec![]
     }
 
+    /// Back in front of another app: the interface is there at once, whatever
+    /// the screensaver was doing when Luma was left.
+    pub fn shown_again(&mut self) {
+        self.last_input = Instant::now();
+        self.ambient = None;
+        self.dirty = true;
+    }
+
+    /// The Home key: back out of everything that is open, up to the Home tab.
+    pub fn go_home(&mut self) -> Vec<Effect> {
+        // A key press like any other: it also restarts the screensaver's wait.
+        self.last_input = Instant::now();
+        let mut effects = vec![];
+        // The deepest path is far shorter; the limit only guards against a loop.
+        for _ in 0..32 {
+            let step = self.back();
+            // On the Home tab with nothing open, Back would leave Luma.
+            if step.contains(&Effect::Quit) {
+                break;
+            }
+            effects.extend(step);
+        }
+        effects
+    }
+
     pub fn back(&mut self) -> Vec<Effect> {
         if self.ambient_on() {
             self.leave_ambient();
@@ -5161,6 +5197,13 @@ impl State {
         } else {
             vec![Effect::Quit]
         }
+    }
+
+    /// Whether this return to Luma is the one from a Moonlight stream. Only the
+    /// first return is: later ones, from other apps, must not open the game card
+    /// over the page Luma was left on.
+    pub fn back_from_stream(&mut self) -> bool {
+        std::mem::take(&mut self.moonlight_launched) && self.preferences.moonlight.paired
     }
 
     /// Ask for the rows at the next turn of the loop with Luma in front.

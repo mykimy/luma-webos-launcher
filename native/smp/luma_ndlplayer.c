@@ -17,7 +17,9 @@ typedef struct {
     int loaded;
     int64_t frames;
     unsigned long fed;
+    int64_t first_fed_ms;
     int playing;
+    int shown;
     int errored;
     unsigned long unknown_events;
     unsigned long raw_negative;
@@ -31,6 +33,11 @@ typedef struct {
     int queue_max;
 } LumaNDL;
 static LumaNDL *active=NULL;
+static int64_t now_ms(void) {
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC,&now);
+    return (int64_t)now.tv_sec*1000+now.tv_nsec/1000000;
+}
 static void record(const char *label,int64_t value) {
     const char *path="/media/developer/com.denisefremov.luma/luma-ndl-events.log";
     struct stat st;
@@ -111,6 +118,7 @@ int luma_hw_feed(void *opaque,const void *buffer,size_t size,int64_t pts_ns) {
     if(!p || !p->loaded || __atomic_load_n(&p->errored,__ATOMIC_ACQUIRE) || !buffer || !size)return -1;
     int result=NDL_DirectVideoPlay((void*)buffer,(unsigned int)size,pts_ns/1000000);
     if(result==0){
+        if(p->fed==0)__atomic_store_n(&p->first_fed_ms,now_ms(),__ATOMIC_RELEASE);
         __atomic_add_fetch(&p->fed,1,__ATOMIC_RELEASE);
         // Sample rendering backlog at a low rate: diagnostic only.
         if(p->fed%5==0){
@@ -186,15 +194,22 @@ int64_t luma_hw_frames_rendered(void *opaque) {
     if(!p)return 0;
     int64_t confirmed=__atomic_load_n(&p->frames,__ATOMIC_SEQ_CST);
     if(confirmed>0)return confirmed;
+    if(__atomic_load_n(&p->errored,__ATOMIC_ACQUIRE))return 0;
     // NDL DirectMedia v2 reports PLAYING but may omit FRAMEREADY entirely
-    // (verified on webOS 6). After buffered frames have been consumed by the
-    // hardware render queue, allow the video plane through the UI alpha.
+    // (verified on webOS 6 and 11): give the decoder 300 ms from the first
+    // accepted frame. A frame count is no measure of time, as the first ones
+    // are fed in a burst. Once shown, it stays shown: the queue can grow again
+    // just after the start, and the still would come back. Luma then holds the
+    // still a little longer before it fades (VIDEO_HOLD in state.rs).
+    int64_t first=__atomic_load_n(&p->first_fed_ms,__ATOMIC_ACQUIRE);
     int queued=-1;
-    if(!__atomic_load_n(&p->errored,__ATOMIC_ACQUIRE)
+    if(!__atomic_load_n(&p->shown,__ATOMIC_ACQUIRE)
         && __atomic_load_n(&p->playing,__ATOMIC_ACQUIRE)
-        && __atomic_load_n(&p->fed,__ATOMIC_ACQUIRE)>20
+        && first>0 && now_ms()-first>=300
         && NDL_DirectVideoGetRenderBufferLength(&queued)==0 && queued<=4)
-        return (int64_t)p->fed;
+        __atomic_store_n(&p->shown,1,__ATOMIC_RELEASE);
+    if(__atomic_load_n(&p->shown,__ATOMIC_ACQUIRE))
+        return (int64_t)__atomic_load_n(&p->fed,__ATOMIC_ACQUIRE);
     return 0;
 }
 int luma_hw_ended(void *opaque) {

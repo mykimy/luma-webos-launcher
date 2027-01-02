@@ -607,6 +607,9 @@ pub fn navigation_for(assets: &Assets, language: Language, show_smart: bool) -> 
 
 /// Full-resolution first frame of a wallpaper clip, shown while it loads.
 pub fn video_still_path(assets: &Assets, index: usize) -> String {
+    if let Some(still) = crate::video_catalog::downloaded_still(index) {
+        return still;
+    }
     assets.path(format!(
         "video-stills/{}.jpg",
         index.min(crate::video_catalog::all().len() - 1)
@@ -626,14 +629,16 @@ pub fn scene_with_pill(
         // Keep one stable scrim over both the transition still and the live
         // hardware plane. The still fades out only after the first real frame,
         // so there is never a transparent/black gap or a bright-to-dim jump.
-        let handoff_progress = state.video_transition_started.map_or(
-            if state.video_frame_ready { 1. } else { 0. },
-            |started| {
-                (started.elapsed().as_secs_f32() / crate::state::VIDEO_HANDOFF.as_secs_f32())
-                    .clamp(0., 1.)
-            },
-        );
-        let still_alpha = (1. - handoff_progress).clamp(0., 1.);
+        let still_alpha = match state.video_transition_started {
+            Some(started) => {
+                let (hold, end) = (crate::state::VIDEO_HOLD, crate::state::VIDEO_HANDOFF);
+                let fading = started.elapsed().saturating_sub(hold).as_secs_f32();
+                let left = 1. - fading / (end - hold).as_secs_f32();
+                left.clamp(0., crate::state::VIDEO_HOLD_ALPHA)
+            }
+            None if state.video_frame_ready => 0.,
+            None => 1.,
+        };
         if still_alpha > 0. {
             out.draw.push(Draw::TintedImage(
                 video_still_path(assets, state.preferences.video_index),

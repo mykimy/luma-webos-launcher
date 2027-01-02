@@ -61,6 +61,67 @@ fn remote_routes_from_header_and_back_through_settings() {
 }
 
 #[test]
+fn home_key_goes_home_from_anywhere_without_leaving_luma() {
+    let mut state = ready();
+    // Home already: focus goes back to the tab, and Luma does not quit.
+    state.direction(Direction::Down, &controls(&state));
+    assert!(state.go_home().is_empty());
+    assert_eq!(
+        (state.page, state.focus.clone()),
+        (Page::Home, Target::Nav(0))
+    );
+    assert!(state.go_home().is_empty());
+    // Deep in Settings.
+    state.open(2);
+    state.direction(Direction::Down, &controls(&state));
+    state.activate();
+    assert_eq!(state.focus, Target::Setting(0));
+    state.go_home();
+    assert_eq!(
+        (state.page, state.focus.clone()),
+        (Page::Home, Target::Nav(0))
+    );
+    // A panel open over Apps.
+    state.open(1);
+    state.focus = Target::App("netflix".into());
+    state.options();
+    assert!(state.overlay.is_some());
+    state.go_home();
+    assert!(state.overlay.is_none());
+    assert_eq!(
+        (state.page, state.focus.clone()),
+        (Page::Home, Target::Nav(0))
+    );
+}
+
+#[test]
+fn the_home_key_and_a_return_both_end_the_screensaver() {
+    use std::time::{Duration, Instant};
+    let Some(idle_since) = Instant::now().checked_sub(Duration::from_secs(3600)) else {
+        return;
+    };
+    let idle = || {
+        let mut state = ready();
+        state.preferences.screensaver_minutes = 10;
+        state.last_input = idle_since;
+        state.tick();
+        assert!(state.ambient_on());
+        state
+    };
+
+    let mut state = idle();
+    assert!(state.go_home().is_empty());
+    state.tick();
+    assert!(!state.ambient_on());
+
+    // Back from another app: no fade either, the interface is simply there.
+    let mut state = idle();
+    state.shown_again();
+    state.tick();
+    assert!(state.ambient.is_none());
+}
+
+#[test]
 fn hiding_restores_nearest_app_and_hidden_filter_can_restore_it() {
     let mut state = ready();
     state.open(1);
@@ -1888,6 +1949,20 @@ fn video_handoff_crossfades_selected_still_with_constant_scrim() {
             if (color[3] - 0.23).abs() < 0.001
     ));
 
+    // The still holds, just short of opaque, before it starts to fade.
+    let still_alpha = |state: &State| match scene(state).draw.first() {
+        Some(crate::renderer::Draw::TintedImage(_, _, _, _, tint)) => tint[3],
+        _ => 0.,
+    };
+    let ago =
+        |millis| std::time::Instant::now().checked_sub(std::time::Duration::from_millis(millis));
+    state.video_transition_started = ago(200);
+    assert!((still_alpha(&state) - crate::state::VIDEO_HOLD_ALPHA).abs() < f32::EPSILON);
+    state.video_transition_started = ago(550);
+    assert!((0.1..0.6).contains(&still_alpha(&state)));
+    state.video_transition_started = ago(800);
+    assert!(still_alpha(&state).abs() < f32::EPSILON);
+
     state.video_transition_started = None;
     let playing = scene(&state);
     assert!(matches!(
@@ -3527,6 +3602,17 @@ fn leaving_a_scrolled_stack_row_glides_home_with_one_small_swing() {
 }
 
 #[test]
+fn only_the_first_return_after_a_stream_offers_to_resume_the_game() {
+    let mut state = ready();
+    state.preferences.moonlight.paired = true;
+    assert!(!state.back_from_stream());
+    state.moonlight_launched = true;
+    assert!(state.back_from_stream());
+    // Home from Netflix later on.
+    assert!(!state.back_from_stream());
+}
+
+#[test]
 fn rows_are_asked_for_again_and_keep_the_focus() {
     use crate::stacks::{RowSource, StackConfig, StackItem};
     let cards = |ids: std::ops::RangeInclusive<i64>| -> Vec<StackItem> {
@@ -3693,6 +3779,19 @@ fn title_card_waits_for_details_then_comes_in_without_the_stand_in_title() {
 }
 
 #[test]
+fn home_key_is_known_by_both_of_its_codes_and_only_on_the_tv() {
+    use crate::is_home_keycode;
+    use sdl2::keyboard::Keycode;
+    for code in [0x53, (1 << 30) | 384] {
+        assert!(is_home_keycode(code, true));
+        assert!(!is_home_keycode(code, false));
+    }
+    for key in [Keycode::S, Keycode::Home, Keycode::AcBack] {
+        assert!(!is_home_keycode(i32::from(key), true));
+    }
+}
+
+#[test]
 fn root_status_reads_the_homebrew_exec_reply() {
     use crate::platform::parse_root_status;
     assert_eq!(parse_root_status("noroot\n"), None);
@@ -3706,6 +3805,25 @@ fn root_status_reads_the_homebrew_exec_reply() {
     let status = parse_root_status("root\n").unwrap();
     assert!(!status.wake);
     assert_eq!(status.home_auto_launch, None);
+    assert!(!status.home_app);
+    // The setting is an object, or a string that holds one.
+    for (reply, home) in [
+        (
+            r#"{"settings": {"defaultApps": {"home": "com.denisefremov.luma"}}}"#,
+            true,
+        ),
+        (
+            r#"{"settings": {"defaultApps": "{\"home\": \"com.denisefremov.luma\"}"}}"#,
+            true,
+        ),
+        (
+            r#"{"settings": {"defaultApps": {"home": "com.webos.app.home"}}}"#,
+            false,
+        ),
+    ] {
+        let status = parse_root_status(&format!("root\n{reply}\n")).unwrap();
+        assert_eq!(status.home_app, home, "{reply}");
+    }
 }
 
 #[test]

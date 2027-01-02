@@ -60,6 +60,8 @@ pub struct RootStatus {
     pub wake: bool,
     /// LG «Home Auto Launch»; `None` when the TV did not answer.
     pub home_auto_launch: Option<bool>,
+    /// The Home key opens Luma: it is the TV's chosen home app.
+    pub home_app: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -97,6 +99,7 @@ impl Platform {
                         Ok(std::env::var_os("LUMA_ROOT_PREVIEW").map(|_| RootStatus {
                             wake: true,
                             home_auto_launch: Some(false),
+                            home_app: false,
                         }))
                     }),
                     Request::WebPlayer(params) => Response::Launched(if webos {
@@ -400,7 +403,8 @@ fn root_features(change: Option<RootSet>) -> Result<Option<RootStatus>, String> 
     let command = format!(
         "if [ \"$(id -u)\" != 0 ]; then echo noroot; exit 0; fi; {apply}{pad}echo root; \
          if [ -f {WAKE_SCRIPT} ] && [ ! -e {WAKE_OFF} ]; then echo wake; fi; \
-         /usr/bin/luna-send -n 1 -w 4000 luna://com.webos.settingsservice/getSystemSettings '{{\"category\":\"general\",\"keys\":[\"homeAutoLaunch\"]}}'"
+         /usr/bin/luna-send -n 1 -w 4000 luna://com.webos.settingsservice/getSystemSettings '{{\"category\":\"general\",\"keys\":[\"homeAutoLaunch\"]}}'; \
+         /usr/bin/luna-send -n 1 -w 4000 luna://com.webos.settingsservice/getSystemSettings '{{\"category\":\"general\",\"keys\":[\"defaultApps\"]}}'"
     );
     // Without Homebrew Channel the exec service does not exist: no root.
     let Ok(envelope) = call(
@@ -421,8 +425,13 @@ pub fn parse_root_status(stdout: &str) -> Option<RootStatus> {
     if !lines.contains(&"root") {
         return None;
     }
-    let compact: String = stdout.chars().filter(|c| !c.is_whitespace()).collect();
+    // Without backslashes too: defaultApps may be an object or a string of JSON.
+    let compact: String = stdout
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '\\')
+        .collect();
     Some(RootStatus {
+        home_app: compact.contains(&format!("\"home\":\"{APP_ID}\"")),
         wake: lines.contains(&"wake"),
         home_auto_launch: if compact.contains("\"homeAutoLaunch\":\"on\"") {
             Some(true)

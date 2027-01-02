@@ -340,6 +340,14 @@ new rendering paths still need their own hardware comparisons. SDL helper `getAp
 `getSystemSettings` registration calls can report permission warnings; they have not blocked
 the verified interface/inventory runs. Normal launch/relaunch behavior should be checked too.
 
+`handlesRelaunch` is on and `nativeLifeCycleInterfaceVersion` is 2 in `appinfo.json`: when the Home
+key or another app opens Luma while it runs, webOS sends it a "relaunch" message instead of starting
+a new process. That only works for an app that registered, which `src/relaunch.rs` does; its log is
+`luma-lifecycle.log`. Coming back from another app keeps the page Luma was left on; Home pressed
+inside Luma goes to the Home page. webOS 26 opens nothing for that last press when Luma is the home
+app, so Luma asks for the key itself (`SDL_WEBOS_ACCESS_POLICY_KEYS_HOME`), but only once the TV's
+`defaultApps` setting names it: in any other case the key must keep leaving Luma.
+
 The native adapter registers LS2 connections from the executable and calls `LSCallOneReply`.
 Anonymous names avoid collisions with SDL's registration; the hub still applies the executable's
 role. `luna-send-pub -a` app impersonation is rejected on the development webOS 26 TV and is not

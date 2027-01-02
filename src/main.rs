@@ -22,6 +22,7 @@ mod player;
 mod player_backend;
 mod plex;
 mod raster;
+mod relaunch;
 mod renderer;
 #[path = "scroll-preview.rs"]
 mod scroll_preview;
@@ -103,8 +104,10 @@ impl Options {
             if let Some(argument) = args.next() {
                 let metadata: serde_json::Value =
                     serde_json::from_str(&argument).map_err(|error| error.to_string())?;
-                result.webos_home = metadata.get("nid").and_then(serde_json::Value::as_str)
-                    == Some(platform::HOME_ID);
+                // "nid" with life cycle version 1, "appId" with version 2.
+                result.webos_home = ["nid", "appId"].iter().any(|key| {
+                    metadata.get(key).and_then(serde_json::Value::as_str) == Some(platform::HOME_ID)
+                });
             }
             eprintln!("Luma webOS launch parameters accepted");
         }
@@ -230,6 +233,19 @@ const WEBOS_BACK_KEYCODE: i32 = (1 << 30) | 482;
 // TV network-input/sendSpecialKey("BACK") emits this verified native keycode,
 // with scancode=None. Proven on LG C1 on 2026-10-24 in settings-v240-key-diagnostic.log.
 const WEBOS_NATIVE_BACK_KEYCODE: i32 = 2_097_155;
+/// The remote's Home key: SDL_SCANCODE_TO_KEYCODE(SDL_SCANCODE_WEBOS_HOME), or
+/// what SDL makes of the TV's own key symbol, 0x0100_0053 less its top byte, as
+/// for WEBOS_NATIVE_BACK_KEYCODE (0x0120_0003). A keyboard's S key is 0x73.
+const WEBOS_HOME_KEYCODE: i32 = (1 << 30) | 384;
+const WEBOS_NATIVE_HOME_KEYCODE: i32 = 0x53;
+fn is_home_keycode(code: i32, webos: bool) -> bool {
+    webos && matches!(code, WEBOS_HOME_KEYCODE | WEBOS_NATIVE_HOME_KEYCODE)
+}
+/// Asks webOS to hand Luma the Home key while it is in front. Only for Luma as
+/// the TV's home app: elsewhere the key must keep leaving Luma.
+fn take_home_key() {
+    sdl2::hint::set("SDL_WEBOS_ACCESS_POLICY_KEYS_HOME", "true");
+}
 fn is_back_keycode(code: i32, webos: bool) -> bool {
     code == 461 || (webos && matches!(code, WEBOS_BACK_KEYCODE | WEBOS_NATIVE_BACK_KEYCODE))
 }
@@ -1778,8 +1794,25 @@ fn scripted_click(
     Ok(())
 }
 
+/// The C library reads the time zone once; this picks up a change made since.
+fn reload_time_zone() {
+    #[cfg(unix)]
+    {
+        unsafe extern "C" {
+            fn tzset();
+        }
+        // SAFETY: takes no argument and locks the C library's own state. Luma
+        // changes its environment only at startup, before any thread runs.
+        unsafe { tzset() };
+    }
+}
+
 /// Time in the background before Luma frees its caches.
 const BACKGROUND_RELEASE: Duration = Duration::from_secs(10);
+/// Time the first frame is on screen before the video wallpaper may start.
+const VIDEO_START_DELAY: Duration = Duration::from_millis(250);
+/// A Home press this soon after Luma came to the front is the return itself.
+const RELAUNCH_IS_RETURN: Duration = Duration::from_secs(1);
 /// Time between two checks of which HDMI inputs send a picture.
 const SIGNALS_EVERY: Duration = Duration::from_secs(10);
 /// Rows from media servers and the game PC are read again this often, as well
@@ -1823,6 +1856,9 @@ fn run() -> Result<(), String> {
         }
         eprintln!("Luma webOS surface: {surface_id}");
         sdl2::hint::set("SDL_WEBOS_ACCESS_POLICY_KEYS_BACK", "true");
+        if options.webos_home {
+            take_home_key();
+        }
     }
     // Resolve the local offset before artwork, HTTP or platform workers start.
     let local_offset = OffsetDateTime::now_local()
@@ -1849,6 +1885,9 @@ fn run() -> Result<(), String> {
     } else {
         default_preferences.clone()
     };
+    if webos && let Some(folder) = preferences_path.parent() {
+        video_catalog::keep_stills_in(folder.join("video-stills"));
+    }
     // Start the preview with the user's current choices, but keep test favorites
     // and hidden placeholders out of their normal preferences file.
     let initial_preferences = if options.test_extra_apps > 0
@@ -2437,6 +2476,19 @@ fn run() -> Result<(), String> {
     let mut captured = None;
     let mut last_drawable = None;
     let mut events = sdl.event_pump()?;
+    #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
+    {
+        let sender = sdl.event()?;
+        sender.register_custom_event::<relaunch::Request>()?;
+        relaunch::listen(
+            if options.webos_home {
+                platform::HOME_ID
+            } else {
+                platform::APP_ID
+            },
+            sender.event_sender(),
+        );
+    }
     let mut press: Option<Press> = None;
     // When Up/Down started being held, to speed up long Settings lists.
     let mut vertical_held: Option<std::time::Instant> = None;
@@ -2462,13 +2514,17 @@ fn run() -> Result<(), String> {
     let mut last_minute = None;
     let mut frame = 0u64;
     let mut visible = true;
+    // Since when Luma is in front. Tells a Home press in Luma from a return to it.
+    let mut shown_since = Instant::now();
     // Since when Luma is in the background, until its caches are freed.
     let mut hidden_since: Option<Instant> = None;
+    // Luma's last frame has a hole where the video plane was.
+    let mut cover_hole = false;
     let mut last_ha_view: Option<HaView> = None;
     let mut last_ha_connect = false;
     // Starfish requires a fully displayed/foreground native Wayland window.
     // Starting its Load() before our first GL frame can stall the lifecycle.
-    let video_init_after = Instant::now() + Duration::from_secs(2);
+    let mut first_frame_at: Option<Instant> = None;
     let mut video_diag_count = 0usize;
     let mut still_preload_key = None;
     #[cfg(all(feature = "webos", target_os = "linux", target_arch = "arm"))]
@@ -2541,6 +2597,8 @@ fn run() -> Result<(), String> {
         }
         let now = options
             .time
+            // Read again each time: Luma now stays open across clock changes.
+            .or_else(|| OffsetDateTime::now_local().ok())
             .unwrap_or_else(|| OffsetDateTime::now_utc().to_offset(local_offset));
         // Redraw once per minute for the date and the greeting, or once per
         // second while the clock is shown with seconds.
@@ -2558,6 +2616,10 @@ fn run() -> Result<(), String> {
             && start.elapsed() >= state::VIDEO_HANDOFF
         {
             hw_wallpaper::log_transition_event(state.preferences.video_index, "crossfade_end");
+        }
+        if !visible {
+            // Time in another app is not time left idle on Luma's Home.
+            state.last_input = Instant::now();
         }
         state.tick();
         // One call per frame: it marks the id as fetched, so a second call
@@ -2602,8 +2664,7 @@ fn run() -> Result<(), String> {
         let mut video_swap_pending = false;
         if let Some(player) = aerial_player.as_mut() {
             let enabled = visible
-                && presented > 0
-                && Instant::now() >= video_init_after
+                && first_frame_at.is_some_and(|at| at.elapsed() >= VIDEO_START_DELAY)
                 && state.preferences.background == "video"
                 && state.playback.is_none();
             let requested = enabled.then_some(state.preferences.video_index);
@@ -2760,7 +2821,12 @@ fn run() -> Result<(), String> {
                 }
                 Response::Root(result) => {
                     match result {
-                        Ok(status) => state.root = status,
+                        Ok(status) => {
+                            if webos && status.is_some_and(|status| status.home_app) {
+                                take_home_key();
+                            }
+                            state.root = status;
+                        }
                         Err(error) => {
                             eprintln!("Luma root features: {error}");
                             state.notify("Root features could not be changed");
@@ -2772,6 +2838,8 @@ fn run() -> Result<(), String> {
                     state.launching = false;
                     match result {
                         Err(error) => {
+                            // No stream to come back from (Moonlight missing).
+                            state.moonlight_launched = false;
                             eprintln!("{error}");
                             if error == platform::INSTALL_PLAYER_MESSAGE {
                                 state.notify(platform::INSTALL_PLAYER_MESSAGE);
@@ -2949,6 +3017,10 @@ fn run() -> Result<(), String> {
                         keycode: Some(Keycode::Left | Keycode::Right),
                         ..
                     } => false,
+                    // Home goes to the Home page, not only out of this mode.
+                    Event::KeyDown {
+                        keycode: Some(key), ..
+                    } if is_home_keycode(i32::from(*key), webos) => false,
                     Event::KeyDown { .. }
                     | Event::MouseButtonDown { .. }
                     | Event::MouseWheel { .. }
@@ -3062,6 +3134,35 @@ fn run() -> Result<(), String> {
                     let _ = x;
                 }
                 Event::Quit { .. } => running = false,
+                Event::User { .. } => match event.as_user_event_type::<relaunch::Request>() {
+                    Some(relaunch::Request::Open { home_key }) => {
+                        window.raise();
+                        if home_key {
+                            // The Home key opens Luma. If the TV named another
+                            // home app before, ask it again first: with the key
+                            // taken, Home no longer leaves Luma.
+                            if state.root.is_some_and(|root| !root.home_app) {
+                                effects(
+                                    vec![Effect::Root(None)],
+                                    &mut state,
+                                    &platform,
+                                    &preferences_path,
+                                    &weather_service,
+                                    &home_service,
+                                );
+                            } else {
+                                take_home_key();
+                            }
+                        }
+                        // Home pressed in Luma goes to the Home page. Coming back
+                        // from another app keeps the page Luma was left on.
+                        if home_key && visible && shown_since.elapsed() >= RELAUNCH_IS_RETURN {
+                            pending = state.go_home();
+                        }
+                    }
+                    Some(relaunch::Request::Close) => running = false,
+                    None => {}
+                },
                 Event::Window {
                     window_id,
                     win_event,
@@ -3070,6 +3171,7 @@ fn run() -> Result<(), String> {
                     WindowEvent::Hidden | WindowEvent::Minimized => {
                         if visible {
                             hidden_since = Some(Instant::now());
+                            cover_hole = state.video_frame_ready;
                         }
                         visible = false;
                         press = None;
@@ -3084,14 +3186,20 @@ fn run() -> Result<(), String> {
                     }
                     WindowEvent::FocusLost => press = None,
                     WindowEvent::Shown | WindowEvent::Restored | WindowEvent::FocusGained => {
+                        if !visible {
+                            shown_since = Instant::now();
+                            state.shown_again();
+                            reload_time_zone();
+                        }
                         visible = true;
                         hidden_since = None;
+                        cover_hole = false;
                         state.dirty = true;
                         // Double Start+Select on a TV gamepad (pad_watch): close the game.
                         let quit = std::fs::remove_file(pad_watch::FLAG).is_ok();
                         if quit && state.preferences.moonlight.paired {
                             pending.push(Effect::MoonlightQuit);
-                        } else if state.moonlight_launched && state.preferences.moonlight.paired {
+                        } else if state.back_from_stream() {
                             // Back from a stream (Home on the remote): offer Resume / Close game.
                             moonlight_service().send(moonlight::Command::CheckRunning(
                                 state.preferences.moonlight.clone(),
@@ -3200,6 +3308,14 @@ fn run() -> Result<(), String> {
                             state.options();
                         }
                         Keycode::F5 if !repeat => pending.push(Effect::Reload),
+                        // Too soon after a return, this is still the press that
+                        // brought Luma back: it keeps the page Luma was left on.
+                        key if is_home_keycode(i32::from(key), webos) => {
+                            if !repeat && shown_since.elapsed() >= RELAUNCH_IS_RETURN {
+                                press = None;
+                                pending = state.go_home();
+                            }
+                        }
                         key if !repeat && is_back_keycode(i32::from(key), webos) => {
                             press = None;
                             pending = state.back();
@@ -3806,6 +3922,7 @@ fn run() -> Result<(), String> {
             if still_preload_key != Some(key) {
                 still_preload_key = Some(key);
                 let current = prefs.video_index;
+                video_catalog::fetch_still(current);
                 let excluded = &prefs.video_excluded;
                 let (shuffle, seed) = (prefs.video_shuffle, prefs.video_shuffle_seed);
                 let mut indices = vec![current];
@@ -3869,7 +3986,12 @@ fn run() -> Result<(), String> {
                 && options
                     .profile_frames
                     .is_some_and(|limit| presented + 1 >= limit));
-        if ((state.dirty || options.profile_frames.is_some()) && visible) || final_frame {
+        // webOS shows the last frame again on a return, until Luma draws a new
+        // one. Once the video is closed, leave a frame with its still instead.
+        let covering = cover_hole && !visible && !state.video_frame_ready;
+        cover_hole &= !covering;
+        if ((state.dirty || options.profile_frames.is_some()) && visible) || final_frame || covering
+        {
             renderer.set_fonts(
                 state.preferences.heading_font,
                 state.preferences.text_font,
@@ -3961,6 +4083,7 @@ fn run() -> Result<(), String> {
                 }
                 prior_present = Some(present_at);
                 if presented == 0 {
+                    first_frame_at = Some(present_at);
                     startup_stage("first frame");
                     if webos {
                         let stats = renderer.stats();
@@ -4022,7 +4145,9 @@ fn run() -> Result<(), String> {
         // Block until input instead of polling at frame rate on idle screens.
         // VSync paces animation; holds, scripted checks and icons still being
         // decoded need short timed wakes.
-        let timeout = if !visible {
+        let timeout = if cover_hole {
+            0
+        } else if !visible {
             250
         } else if pill != target
             || pill_width != target_width
