@@ -78,8 +78,10 @@ mod tv {
     /// Time Luma waits for the TV to let go of the clip when it quits.
     const QUIT_LIMIT: Duration = Duration::from_millis(1500);
     /// The TV may bind the window only once the clip plays, so it is placed
-    /// again for a while, as the film player does.
-    const PLACE_AGAIN_MS: [u64; 7] = [1500, 3000, 5000, 8000, 12000, 18000, 26000];
+    /// again while there is no picture, then twice behind the still. Never
+    /// later: the picture could be seen to change size.
+    const PLACE_LAST: Duration = Duration::from_millis(150);
+    const PLACE_AGAIN_MS: [u64; 4] = [1500, 3000, 5000, 8000];
 
     pub enum Source {
         Stream(String),
@@ -150,6 +152,9 @@ mod tv {
         id: CString,
         since: Instant,
         placed: usize,
+        /// When its picture came.
+        shown: Option<Instant>,
+        settled: bool,
     }
     /// The main thread's side: it owns the windows, as SDL reads the remote's
     /// keys while it makes one. The clips load on a thread of their own, which
@@ -217,6 +222,8 @@ mod tv {
                 id: window.clone(),
                 since: Instant::now(),
                 placed: 0,
+                shown: None,
+                settled: false,
             });
             let _ = self.commands.send(Command::Open {
                 session,
@@ -246,12 +253,29 @@ mod tv {
             for window in gone {
                 self.native.window_destroy(&window.id);
             }
+            let shown = self.shown();
             for window in &mut kept {
-                let due = PLACE_AGAIN_MS
-                    .get(window.placed)
-                    .is_some_and(|ms| window.since.elapsed() >= Duration::from_millis(*ms));
-                if due && self.open && window.session == self.session {
-                    window.placed += 1;
+                if !self.open || window.session != self.session || window.settled {
+                    continue;
+                }
+                let due = match window.shown {
+                    None if shown => {
+                        window.shown = Some(Instant::now());
+                        true
+                    }
+                    None => {
+                        let due = PLACE_AGAIN_MS
+                            .get(window.placed)
+                            .is_some_and(|ms| window.since.elapsed() >= Duration::from_millis(*ms));
+                        window.placed += usize::from(due);
+                        due
+                    }
+                    Some(at) => {
+                        window.settled = at.elapsed() >= PLACE_LAST;
+                        window.settled
+                    }
+                };
+                if due {
                     self.place(&window.id);
                 }
             }
