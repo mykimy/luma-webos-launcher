@@ -25,14 +25,14 @@ pub enum Request {
 }
 
 /// The Home key sends "launchType":"homeKey", or on some webOS 7 only
-/// "activateType".
+/// "activateType":"home". Other values of "activateType" are not the key.
 fn parse(message: &Value) -> Option<Request> {
     match message["event"].as_str()? {
         "relaunch" => {
             let parameters = &message["parameters"];
             Some(Request::Open {
                 home_key: parameters["launchType"] == "homeKey"
-                    || parameters["activateType"].is_string(),
+                    || parameters["activateType"] == "home",
             })
         }
         "close" => Some(Request::Close),
@@ -180,7 +180,10 @@ mod tests {
         );
         assert_eq!(open(json!({"activateType": "home"})), home);
         // The wake script, or another app opening Luma.
-        assert_eq!(open(json!({})), Some(Request::Open { home_key: false }));
+        let other = Some(Request::Open { home_key: false });
+        assert_eq!(open(json!({})), other);
+        assert_eq!(open(json!({"activateType": "block"})), other);
+        assert_eq!(open(json!({"launchType": "normal"})), other);
         assert_eq!(parse(&json!({"event": "close"})), Some(Request::Close));
         assert_eq!(parse(&json!({"event": "registered"})), None);
         assert_eq!(parse(&json!({"returnValue": false})), None);

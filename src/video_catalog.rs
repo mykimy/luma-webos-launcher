@@ -6,7 +6,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -38,31 +38,42 @@ fn still_file(index: usize) -> Option<(&'static str, PathBuf)> {
     let url = video.still_url.as_deref()?;
     Some((url, STILL_FOLDER.get()?.join(format!("{}.jpg", video.id))))
 }
-/// The downloaded still of a clip, once it is there.
+static FETCHING: AtomicBool = AtomicBool::new(false);
+/// The clip whose still was fetched since the last `fetch_still` call.
+static NEW_STILL: AtomicUsize = AtomicUsize::new(usize::MAX);
+/// The downloaded still of a clip. One that lands while its clip is on screen
+/// waits for the next `fetch_still`: the picture being shown was decoded ahead
+/// of time, and a swap would decode the new one in the middle of a frame.
 pub fn downloaded_still(index: usize) -> Option<String> {
+    if NEW_STILL.load(Ordering::Acquire) == index {
+        return None;
+    }
     let (_, path) = still_file(index)?;
     path.is_file().then(|| path.to_string_lossy().into_owned())
 }
 /// Downloads the still of a clip that has one, once. A failed download is
-/// tried again on the next call.
+/// tried again on the next call. Call before the stills are decoded ahead.
 pub fn fetch_still(index: usize) {
-    static RUNNING: AtomicBool = AtomicBool::new(false);
+    if !FETCHING.load(Ordering::Acquire) {
+        NEW_STILL.store(usize::MAX, Ordering::Release);
+    }
     let Some((url, path)) = still_file(index) else {
         return;
     };
-    if path.is_file() || RUNNING.swap(true, Ordering::AcqRel) {
+    if path.is_file() || FETCHING.swap(true, Ordering::AcqRel) {
         return;
     }
+    NEW_STILL.store(index, Ordering::Release);
     let started = std::thread::Builder::new()
         .name("luma-still-fetch".into())
         .spawn(move || {
             if let Err(error) = download(url).and_then(|bytes| store_still(&bytes, &path)) {
                 eprintln!("Wallpaper still: {error}");
             }
-            RUNNING.store(false, Ordering::Release);
+            FETCHING.store(false, Ordering::Release);
         });
     if started.is_err() {
-        RUNNING.store(false, Ordering::Release);
+        FETCHING.store(false, Ordering::Release);
     }
 }
 fn download(url: &str) -> Result<Vec<u8>, String> {

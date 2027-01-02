@@ -3136,8 +3136,21 @@ fn run() -> Result<(), String> {
                     Some(relaunch::Request::Open { home_key }) => {
                         window.raise();
                         if home_key {
-                            // webOS just proved that the Home key opens Luma.
-                            take_home_key();
+                            // The Home key opens Luma. If the TV named another
+                            // home app before, ask it again first: with the key
+                            // taken, Home no longer leaves Luma.
+                            if state.root.is_some_and(|root| !root.home_app) {
+                                effects(
+                                    vec![Effect::Root(None)],
+                                    &mut state,
+                                    &platform,
+                                    &preferences_path,
+                                    &weather_service,
+                                    &home_service,
+                                );
+                            } else {
+                                take_home_key();
+                            }
                         }
                         // Home pressed in Luma goes to the Home page. Coming back
                         // from another app keeps the page Luma was left on.
@@ -3293,6 +3306,8 @@ fn run() -> Result<(), String> {
                             state.options();
                         }
                         Keycode::F5 if !repeat => pending.push(Effect::Reload),
+                        // Too soon after a return, this is still the press that
+                        // brought Luma back: it keeps the page Luma was left on.
                         key if is_home_keycode(i32::from(key), webos) => {
                             if !repeat && shown_since.elapsed() >= RELAUNCH_IS_RETURN {
                                 press = None;
