@@ -2838,6 +2838,8 @@ fn run() -> Result<(), String> {
                     state.launching = false;
                     match result {
                         Err(error) => {
+                            // No stream to come back from (Moonlight missing).
+                            state.moonlight_launched = false;
                             eprintln!("{error}");
                             if error == platform::INSTALL_PLAYER_MESSAGE {
                                 state.notify(platform::INSTALL_PLAYER_MESSAGE);
@@ -3197,7 +3199,7 @@ fn run() -> Result<(), String> {
                         let quit = std::fs::remove_file(pad_watch::FLAG).is_ok();
                         if quit && state.preferences.moonlight.paired {
                             pending.push(Effect::MoonlightQuit);
-                        } else if state.moonlight_launched && state.preferences.moonlight.paired {
+                        } else if state.back_from_stream() {
                             // Back from a stream (Home on the remote): offer Resume / Close game.
                             moonlight_service().send(moonlight::Command::CheckRunning(
                                 state.preferences.moonlight.clone(),

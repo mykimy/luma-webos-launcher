@@ -5199,6 +5199,13 @@ impl State {
         }
     }
 
+    /// Whether this return to Luma is the one from a Moonlight stream. Only the
+    /// first return is: later ones, from other apps, must not open the game card
+    /// over the page Luma was left on.
+    pub fn back_from_stream(&mut self) -> bool {
+        std::mem::take(&mut self.moonlight_launched) && self.preferences.moonlight.paired
+    }
+
     /// Ask for the rows at the next turn of the loop with Luma in front.
     pub fn rows_now(&mut self) {
         for timer in &mut self.rows {

@@ -3602,6 +3602,17 @@ fn leaving_a_scrolled_stack_row_glides_home_with_one_small_swing() {
 }
 
 #[test]
+fn only_the_first_return_after_a_stream_offers_to_resume_the_game() {
+    let mut state = ready();
+    state.preferences.moonlight.paired = true;
+    assert!(!state.back_from_stream());
+    state.moonlight_launched = true;
+    assert!(state.back_from_stream());
+    // Home from Netflix later on.
+    assert!(!state.back_from_stream());
+}
+
+#[test]
 fn rows_are_asked_for_again_and_keep_the_focus() {
     use crate::stacks::{RowSource, StackConfig, StackItem};
     let cards = |ids: std::ops::RangeInclusive<i64>| -> Vec<StackItem> {
