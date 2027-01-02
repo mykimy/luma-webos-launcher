@@ -2499,6 +2499,8 @@ fn run() -> Result<(), String> {
     let mut shown_since = Instant::now();
     // Since when Luma is in the background, until its caches are freed.
     let mut hidden_since: Option<Instant> = None;
+    // Luma's last frame has a hole where the video plane was.
+    let mut cover_hole = false;
     let mut last_ha_view: Option<HaView> = None;
     let mut last_ha_connect = false;
     // Starfish requires a fully displayed/foreground native Wayland window.
@@ -3135,6 +3137,7 @@ fn run() -> Result<(), String> {
                     WindowEvent::Hidden | WindowEvent::Minimized => {
                         if visible {
                             hidden_since = Some(Instant::now());
+                            cover_hole = state.video_frame_ready;
                         }
                         visible = false;
                         press = None;
@@ -3153,6 +3156,7 @@ fn run() -> Result<(), String> {
                         }
                         visible = true;
                         hidden_since = None;
+                        cover_hole = false;
                         state.dirty = true;
                         // Double Start+Select on a TV gamepad (pad_watch): close the game.
                         let quit = std::fs::remove_file(pad_watch::FLAG).is_ok();
@@ -3855,11 +3859,7 @@ fn run() -> Result<(), String> {
         // Long enough in the background that this is not a quick look elsewhere.
         if hidden_since.is_some_and(|since| since.elapsed() >= BACKGROUND_RELEASE) {
             hidden_since = None;
-            // The still of a video wallpaper stays (8 MB): it is the whole
-            // background until the video plays again, and takes 0.3 s to decode.
-            let still = (state.preferences.background == "video")
-                .then(|| view::video_still_path(&assets, state.preferences.video_index));
-            renderer.release(still.as_deref());
+            renderer.release();
             warmed.clear();
             still_preload_key = None;
         }
@@ -3940,7 +3940,12 @@ fn run() -> Result<(), String> {
                 && options
                     .profile_frames
                     .is_some_and(|limit| presented + 1 >= limit));
-        if ((state.dirty || options.profile_frames.is_some()) && visible) || final_frame {
+        // webOS shows the last frame again on a return, until Luma draws a new
+        // one. Once the video is closed, leave a frame with its still instead.
+        let covering = cover_hole && !visible && !state.video_frame_ready;
+        cover_hole &= !covering;
+        if ((state.dirty || options.profile_frames.is_some()) && visible) || final_frame || covering
+        {
             renderer.set_fonts(
                 state.preferences.heading_font,
                 state.preferences.text_font,
@@ -4094,7 +4099,9 @@ fn run() -> Result<(), String> {
         // Block until input instead of polling at frame rate on idle screens.
         // VSync paces animation; holds, scripted checks and icons still being
         // decoded need short timed wakes.
-        let timeout = if !visible {
+        let timeout = if cover_hole {
+            0
+        } else if !visible {
             250
         } else if pill != target
             || pill_width != target_width
