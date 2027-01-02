@@ -1621,7 +1621,8 @@
     "source": "Amazon",
     "url": "https://aebcs-cdn-prod-na.services.firetv.amazon.dev/content/FHD/content-b69c91bf-9b03-4697-b3e8-23be15b75afc.mp4",
     "category": "Nature",
-    "id": "content-b69c91bf-9b03-4697-b3e8-23be15b75afc.mp4"
+    "id": "content-b69c91bf-9b03-4697-b3e8-23be15b75afc.mp4",
+    "size": [1910, 1080]
   },
   {
     "name": "Aurora Borealis",
@@ -2030,6 +2031,7 @@
     "still_url": "https://raw.githubusercontent.com/Razdva122/clean-your-tv-lg-webos/76f1fc280428e03ae436c579ad5a12280e96eec7/themes/ribbon/assets/wallpaper.jpg",
     "category": "By Xecutioner",
     "id": "cytv_ribbon_black_hole_4k.mp4",
+    "size": [3840, 2160],
     "looped": true
   }
 ]

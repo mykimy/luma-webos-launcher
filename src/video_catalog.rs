@@ -28,9 +28,17 @@ pub struct Video {
     #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
     #[serde(default)]
     pub sound: bool,
+    /// Width and height of its picture, where not 1920 x 1080.
+    #[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+    #[serde(default = "full_hd")]
+    pub size: [i32; 2],
     /// Its first frame, for a clip whose licence keeps it out of the package.
     #[serde(default)]
     pub still_url: Option<String>,
+}
+#[cfg(any(test, all(feature = "webos", target_os = "linux", target_arch = "arm")))]
+fn full_hd() -> [i32; 2] {
+    [1920, 1080]
 }
 static STILL_FOLDER: OnceLock<PathBuf> = OnceLock::new();
 /// Where downloaded stills are kept. Without it, none is used or fetched.
@@ -508,6 +516,13 @@ mod tests {
         assert!(store(b"clip", &taken).is_err());
         assert!(!folder.join("taken.part").exists());
         std::fs::remove_dir_all(folder).unwrap();
+    }
+    #[test]
+    fn clips_of_another_size_say_so() {
+        for clip in all() {
+            let uhd = clip.url.contains("4k") || clip.url.contains("2160");
+            assert_eq!(clip.size == [3840, 2160], uhd, "{}", clip.id);
+        }
     }
     #[test]
     fn every_clip_has_a_length_and_one_has_sound() {

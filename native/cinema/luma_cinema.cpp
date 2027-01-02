@@ -201,13 +201,15 @@ int luma_cinema_window_fit(const char *id,int vw,int vh){
 }
 // Video wallpaper: the caller owns the window and the threads. SDL reads the
 // remote's keys while it makes a window, so these two belong to the main thread.
-void luma_wall_place(const char *id){
+// `vw` x `vh` must be the clip's real size: the TV scales another one only once
+// it knows the clip, and until then shows that many pixels of it, enlarged.
+void luma_wall_place(const char *id,int vw,int vh){
  if(!id||!id[0])return;
  int pw=1920,ph=1080;
  SDL_webOSGetPanelResolution(&pw,&ph);
  SDL_Rect all={0,0,pw,ph};
  SDL_webOSSetExportedWindow(id,&all,&all);
- luma_cinema_window_fit(id,1920,1080);
+ luma_cinema_window_fit(id,vw,vh);
 }
 // The rest may block until the TV answers: one worker thread.
 void *luma_wall_create(){

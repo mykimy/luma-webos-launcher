@@ -150,6 +150,8 @@ mod tv {
     struct Window {
         session: u64,
         id: CString,
+        /// The clip's picture size.
+        size: [i32; 2],
         since: Instant,
         placed: usize,
         /// When its picture came.
@@ -197,13 +199,13 @@ mod tv {
                 Phase::Waiting
             }
         }
-        fn place(&self, window: &CString) {
+        fn place(&self, window: &CString, [width, height]: [i32; 2]) {
             if let Some(place) = self
                 .native
-                .sym::<unsafe extern "C" fn(*const c_char)>(b"luma_wall_place\0")
+                .sym::<unsafe extern "C" fn(*const c_char, i32, i32)>(b"luma_wall_place\0")
             {
                 // SAFETY: the name of a window made by the same library.
-                unsafe { place(window.as_ptr()) };
+                unsafe { place(window.as_ptr(), width, height) };
             }
         }
         pub fn open(&mut self, index: usize, source: Source) {
@@ -216,10 +218,12 @@ mod tv {
                 self.shared.set(session, Phase::Failed(Problem::NoPicture));
                 return;
             };
-            self.place(&window);
+            let size = crate::video_catalog::all()[index].size;
+            self.place(&window, size);
             self.windows.push(Window {
                 session,
                 id: window.clone(),
+                size,
                 since: Instant::now(),
                 placed: 0,
                 shown: None,
@@ -276,7 +280,7 @@ mod tv {
                     }
                 };
                 if due {
-                    self.place(&window.id);
+                    self.place(&window.id, window.size);
                 }
             }
             self.windows = kept;
