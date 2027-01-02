@@ -51,15 +51,10 @@ pub enum Command {
 }
 
 pub enum Response {
-    Code {
-        code: String,
-        qr: String,
-    },
+    Code { code: String, qr: String },
     Linked(PlexLink),
     Failed(String),
     Items(usize, Vec<StackItem>),
-    /// At least one row got no answer from the server.
-    RowsMissed,
     Views(Vec<(String, String)>),
     Details(Box<Detail>),
     Play(Box<crate::player::OpenRequest>),
@@ -359,25 +354,24 @@ fn pick_server(agent: &ureq::Agent, client_id: &str, token: &str) -> Option<Plex
 }
 
 /// Up to `limit` items of one row.
-/// `None` when the server did not answer: not the same as an empty list.
 fn collection_items(
     agent: &ureq::Agent,
     link: &PlexLink,
     collection: &str,
     limit: usize,
-) -> Option<Vec<Value>> {
+) -> Vec<Value> {
     let size = format!("X-Plex-Container-Start=0&X-Plex-Container-Size={limit}");
     let path = match collection {
         "ondeck" => format!("/library/onDeck?{size}"),
         "recent" => format!("/library/recentlyAdded?{size}"),
         section => {
             let Some(key) = section.strip_prefix("section:") else {
-                return Some(vec![]);
+                return vec![];
             };
             format!("/library/sections/{key}/all?sort=addedAt:desc&{size}")
         }
     };
-    get(agent, link, &path).map(|body| metadata(Some(body)))
+    metadata(get(agent, link, &path))
 }
 
 /// (rating key, title, poster path) the card shows: episodes and seasons
@@ -418,19 +412,12 @@ fn fetch(
     stacks: Vec<(usize, String)>,
 ) {
     let agent = agent();
-    let mut missed = false;
     for (index, collection) in stacks {
         let mut seen = vec![];
         let mut targets = vec![];
         // Episodes fold into their show: ask for more, keep 20 cards.
         let max = crate::stacks::HOME_ROW_MAX;
-        // No answer (a TV that just woke has no network yet): the row keeps its
-        // cards and Luma asks again.
-        let Some(found) = collection_items(&agent, link, &collection, max * 2) else {
-            missed = true;
-            continue;
-        };
-        for item in found {
+        for item in collection_items(&agent, link, &collection, max * 2) {
             let target = card_target(&item);
             if target.0.is_empty() || seen.contains(&target.0) || targets.len() >= max {
                 continue;
@@ -467,9 +454,6 @@ fn fetch(
             }
         }
         let _ = reply.send(Response::Items(index, cards));
-    }
-    if missed {
-        let _ = reply.send(Response::RowsMissed);
     }
 }
 
@@ -916,38 +900,6 @@ fn play(reply: &mpsc::Sender<Response>, link: &PlexLink, request: PlayRequest) {
 mod tests {
     use super::*;
     use serde_json::json;
-
-    /// A server that does not answer must not empty the row; an empty list must.
-    #[test]
-    fn a_missed_row_is_not_an_empty_row() {
-        use std::io::{Read, Write};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let link = PlexLink {
-            server_uri: format!("http://127.0.0.1:{port}"),
-            ..Default::default()
-        };
-        let cache = std::env::temp_dir();
-        let (tx, rx) = mpsc::channel();
-        let server = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let _ = stream.read(&mut [0; 4096]);
-            let body = "{\"MediaContainer\":{}}";
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-        });
-        fetch(&tx, &cache, &link, vec![(3, "ondeck".into())]);
-        server.join().unwrap();
-        assert!(matches!(rx.try_recv(), Ok(Response::Items(3, items)) if items.is_empty()));
-        assert!(rx.try_recv().is_err());
-        // The listener is gone: nothing answers on this port any more.
-        fetch(&tx, &cache, &link, vec![(3, "ondeck".into())]);
-        assert!(matches!(rx.try_recv(), Ok(Response::RowsMissed)));
-        assert!(rx.try_recv().is_err());
-    }
 
     #[test]
     fn episodes_and_seasons_open_their_show() {

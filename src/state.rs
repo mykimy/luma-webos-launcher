@@ -451,10 +451,6 @@ pub struct State {
     pub root: Option<crate::platform::RootStatus>,
     /// Fetched cards per configured stack (same order as preferences.stacks).
     pub stack_items: Vec<Vec<crate::stacks::StackItem>>,
-    /// When to ask the servers for the rows again.
-    pub rows_due: Option<Instant>,
-    /// Requests in a row that a server did not answer.
-    pub rows_misses: u32,
     /// Device code shown on the link page: (user code, site).
     /// Bookmark folders and collections of the linked account: (id, label).
     /// Last link or fetch problem, shown on the link page.
@@ -676,8 +672,6 @@ impl State {
             preferences,
             accent_transition: None,
             stack_items: vec![],
-            rows_due: None,
-            rows_misses: 0,
             jellyfin_servers: vec![],
             jellyfin_selected: None,
             jellyfin_code: None,
@@ -4973,63 +4967,6 @@ impl State {
         self.last_input = Instant::now();
         self.ambient = None;
         self.dirty = true;
-    }
-
-    /// Ask for the rows at the next turn of the loop (start, return to Luma).
-    pub fn rows_now(&mut self) {
-        self.rows_misses = 0;
-        self.rows_due = Some(Instant::now());
-    }
-
-    /// A server did not answer: ask again after 2 s, then 4 s, up to a minute.
-    pub fn rows_missed(&mut self) {
-        self.rows_misses = (self.rows_misses + 1).min(6);
-        let wait = (1u64 << self.rows_misses).min(60);
-        self.rows_due = Some(Instant::now() + std::time::Duration::from_secs(wait));
-    }
-
-    /// New cards for a stack. Focus stays in its row: rows without cards are
-    /// not shown, so a row that fills or empties moves the ones below it.
-    pub fn row_items(&mut self, stack: usize, items: Vec<crate::stacks::StackItem>) {
-        if self.stack_items.len() <= stack {
-            self.stack_items.resize(stack + 1, vec![]);
-        }
-        let before: Vec<Option<usize>> = (0..self.preferences.stacks.len())
-            .map(|row| crate::stacks::row_stack(self, row))
-            .collect();
-        self.stack_items[stack] = items;
-        let moved = |target: &Target| match *target {
-            Target::StackCard(row, index) => {
-                let stack = before.get(row).copied().flatten()?;
-                let row = (0..before.len())
-                    .find(|row| crate::stacks::row_stack(self, *row) == Some(stack));
-                Some(row.map_or(Target::Nav(0), |row| {
-                    Target::StackCard(row, index.min(crate::stacks::row_shown(self, row)))
-                }))
-            }
-            _ => None,
-        };
-        // An open card goes back to its place in the row when it closes.
-        let focus = moved(&self.focus);
-        let movie = self.movie.as_ref().and_then(|c| moved(&c.restore));
-        let album = self.album.as_ref().and_then(|c| moved(&c.restore));
-        let game = self.game.as_ref().and_then(|c| moved(&c.restore));
-        let library = self.library.as_ref().and_then(|c| moved(&c.restore));
-        if let Some(focus) = focus {
-            self.focus = focus;
-        }
-        if let (Some(card), Some(place)) = (self.movie.as_mut(), movie) {
-            card.restore = place;
-        }
-        if let (Some(card), Some(place)) = (self.album.as_mut(), album) {
-            card.restore = place;
-        }
-        if let (Some(card), Some(place)) = (self.game.as_mut(), game) {
-            card.restore = place;
-        }
-        if let (Some(library), Some(place)) = (self.library.as_mut(), library) {
-            library.restore = place;
-        }
     }
 
     /// The Home key: back out of everything that is open, up to the Home tab.

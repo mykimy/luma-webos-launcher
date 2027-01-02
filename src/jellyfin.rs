@@ -76,15 +76,10 @@ pub enum Command {
 
 pub enum Response {
     Servers(Vec<Server>),
-    Code {
-        code: String,
-        address: String,
-    },
+    Code { code: String, address: String },
     Linked(JellyfinLink),
     Failed(String),
     Items(usize, Vec<StackItem>),
-    /// At least one row got no answer from the server.
-    RowsMissed,
     Views(Vec<(String, String)>),
     Details(Box<Detail>),
     Play(Box<crate::player::OpenRequest>),
@@ -492,13 +487,12 @@ fn list(value: Option<Value>) -> Vec<Value> {
 }
 
 /// Up to `limit` items of one row. Episodes stand for their series.
-/// `None` when the server did not answer: not the same as an empty list.
 fn collection_items(
     agent: &ureq::Agent,
     link: &JellyfinLink,
     collection: &str,
     limit: usize,
-) -> Option<Vec<Value>> {
+) -> Vec<Value> {
     let user = &link.user_id;
     let path = match collection {
         "resume" => {
@@ -518,7 +512,7 @@ fn collection_items(
         ),
         view => {
             let Some(parent) = view.strip_prefix("view:") else {
-                return Some(vec![]);
+                return vec![];
             };
             format!(
                 "/Items?userId={user}&ParentId={parent}&Recursive=true&IncludeItemTypes=Movie,Series\
@@ -526,7 +520,7 @@ fn collection_items(
             )
         }
     };
-    get(agent, link, &path).map(|body| list(Some(body)))
+    list(get(agent, link, &path))
 }
 
 /// (Jellyfin id, title) the card shows: an episode opens its series.
@@ -582,19 +576,12 @@ fn fetch(
     stacks: Vec<(usize, String)>,
 ) {
     let agent = agent();
-    let mut missed = false;
     for (index, collection) in stacks {
         let mut seen = vec![];
         let mut targets = vec![];
         // Episodes fold into their series: ask for more, keep 20 cards.
         let max = crate::stacks::HOME_ROW_MAX;
-        // No answer (a TV that just woke has no network yet): the row keeps its
-        // cards and Luma asks again.
-        let Some(found) = collection_items(&agent, link, &collection, max * 2) else {
-            missed = true;
-            continue;
-        };
-        for item in found {
+        for item in collection_items(&agent, link, &collection, max * 2) {
             let (item, title) = card_target(&item);
             if item.is_empty() || seen.contains(&item) || targets.len() >= max {
                 continue;
@@ -633,9 +620,6 @@ fn fetch(
             }
         }
         let _ = reply.send(Response::Items(index, cards));
-    }
-    if missed {
-        let _ = reply.send(Response::RowsMissed);
     }
 }
 
@@ -1300,38 +1284,6 @@ fn play(reply: &mpsc::Sender<Response>, link: &JellyfinLink, request: PlayReques
 mod tests {
     use super::*;
 
-    /// A server that does not answer must not empty the row; an empty list must.
-    #[test]
-    fn a_missed_row_is_not_an_empty_row() {
-        use std::io::{Read, Write};
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let link = JellyfinLink {
-            server: format!("http://127.0.0.1:{port}"),
-            ..Default::default()
-        };
-        let cache = std::env::temp_dir();
-        let (tx, rx) = mpsc::channel();
-        let server = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().unwrap();
-            let _ = stream.read(&mut [0; 4096]);
-            let body = "{\"Items\":[]}";
-            let _ = write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                body.len()
-            );
-        });
-        fetch(&tx, &cache, &link, vec![(3, "resume".into())]);
-        server.join().unwrap();
-        assert!(matches!(rx.try_recv(), Ok(Response::Items(3, items)) if items.is_empty()));
-        assert!(rx.try_recv().is_err());
-        // The listener is gone: nothing answers on this port any more.
-        fetch(&tx, &cache, &link, vec![(3, "resume".into())]);
-        assert!(matches!(rx.try_recv(), Ok(Response::RowsMissed)));
-        assert!(rx.try_recv().is_err());
-    }
-
     /// Real LAN: `cargo test discover_lan -- --ignored --nocapture`.
     #[test]
     #[ignore]
@@ -1384,7 +1336,7 @@ mod tests {
         let link: JellyfinLink =
             serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
         let agent = agent();
-        let cards = collection_items(&agent, &link, "albums", 3).expect("no answer");
+        let cards = collection_items(&agent, &link, "albums", 3);
         assert!(!cards.is_empty(), "no albums");
         let (guid, title) = card_target(&cards[0]);
         let id = card_id(&guid);
